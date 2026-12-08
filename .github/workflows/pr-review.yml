@@ -1,0 +1,36 @@
+name: pr-review
+
+# Automatic review on every PR, against the rules in CLAUDE.md.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Review this PR. The repo is public. Be brief and to the point.
+
+            Look for, in order:
+            1. secrets or private info leaking: tokens, keys, company names,
+               project names, hostnames, session content
+            2. breaks of the rules in CLAUDE.md, especially a session being
+               copied to another laptop, or an unvalidated name reaching a
+               shell
+            3. only then: correctness and tidiness
+
+            One comment per finding, on its line. If there is nothing, say
+            so in one line; do not hunt for problems.

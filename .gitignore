@@ -1,0 +1,15 @@
+# secret
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+
+# synced data never belongs in this public repo
+agent-sync/
+*.jsonl
+
+# runtime
+__pycache__/
+*.pyc
+.venv/
