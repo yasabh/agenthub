@@ -259,13 +259,12 @@ function onBubbleClick(event) {
 }
 
 export function bindComments() {
-  // one button: on opens the panel to write in, off closes it and gives the canvas its width back;
-  // Play writes in a dialog on the page, so the panel stays as it is there
-  $("comment").addEventListener("click", () => set({
-    commenting: !state.commenting, draft: null,
-    panel: state.viewing ? state.panel : !state.commenting,
-    hideDialogs: state.viewing && state.commenting, // on shows the dialogs again
-  }));
+  // one button for everything: on shows every comment and pin and lets you draw a new one;
+  // off hides them all, pins too, and gives the page back
+  $("comment").addEventListener("click", () => {
+    const on = !state.commenting;
+    set({ commenting: on, draft: null, panel: on, pins: on, hideDialogs: !on });
+  });
   $("toggle-panel").addEventListener("click", () => {
     $("comment-menu").hidePopover();
     if (state.viewing) {

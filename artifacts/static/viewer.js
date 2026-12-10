@@ -74,7 +74,7 @@ function onUp(event) {
 function onKey(event) {
   if (event.key !== "Escape" || !state.viewing) return;
   if (event.target.closest?.("textarea")) return set({ draft: null });
-  set({ viewing: null, draft: null, commenting: false });
+  set({ viewing: null, draft: null }); // the comment button keeps its state on the canvas
 }
 
 let barSpot = null; // where the Play bar was dragged to; kept for the next pages
@@ -121,7 +121,7 @@ export function bindViewer() {
   // a resized window re-fits the page; boxes and dialogs move with it inside the layer
   new ResizeObserver(() => { if (state.viewing) fitPage(); }).observe($("page"));
   $("bar").addEventListener("pointerdown", onBarDown);
-  $("back").addEventListener("click", () => set({ viewing: null, draft: null, commenting: false }));
+  $("back").addEventListener("click", () => set({ viewing: null, draft: null }));
   const shield = $("page-shield");
   shield.addEventListener("pointerdown", onDown);
   shield.addEventListener("pointermove", onMove);
