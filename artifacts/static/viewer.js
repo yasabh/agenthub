@@ -63,7 +63,18 @@ function onArtifactMessage(event) {
   set({ viewing: file.name, draft: null });
 }
 
+const TIP_OFFSET = 14; // the cursor tip sits below and right of the pointer
+
+/** While drawing is on and no box is being drawn or written, the tip follows the pointer. */
+function moveTip(event) {
+  const tip = $("cursor-tip");
+  tip.hidden = Boolean(drawing || state.draft);
+  tip.style.left = `${event.clientX + TIP_OFFSET}px`;
+  tip.style.top = `${event.clientY + TIP_OFFSET}px`;
+}
+
 function onDown(event) {
+  $("cursor-tip").hidden = true;
   const rect = event.target.getBoundingClientRect();
   drawing = { rect, start: pointOn(event, rect, playPage.scale) };
   event.target.setPointerCapture(event.pointerId);
@@ -82,17 +93,18 @@ function onUp(event) {
   queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
 }
 
-/** What the bottom line in Play tells you to do; empty on the canvas. */
+/** What the bottom line in Play tells you; while drawing, the cursor tip says it instead. */
 export function renderHint() {
-  const esc = "Esc goes back to the canvas";
-  const text = state.commenting ? `Drag a box over the part to change. ${esc}` : esc;
-  $("hint").textContent = state.viewing ? text : "";
+  $("hint").textContent = state.viewing && !state.commenting ? "Esc goes back to the canvas" : "";
+  if (!state.commenting || !state.viewing) $("cursor-tip").hidden = true;
 }
 
+/** Esc steps back one level: the draft, then drawing, then the canvas. */
 function onKey(event) {
   if (event.key !== "Escape" || !state.viewing) return;
   if (event.target.closest?.("textarea")) return set({ draft: null });
-  set({ viewing: null, draft: null }); // the comment button keeps its state on the canvas
+  if (state.commenting) return set({ commenting: false, draft: null });
+  set({ viewing: null, draft: null });
 }
 
 let barSpot = null; // where the Play bar was dragged to; kept for the next pages
@@ -143,6 +155,8 @@ export function bindViewer() {
   const shield = $("page-shield");
   shield.addEventListener("pointerdown", onDown);
   shield.addEventListener("pointermove", onMove);
+  shield.addEventListener("pointermove", moveTip);
+  shield.addEventListener("pointerleave", () => { $("cursor-tip").hidden = true; });
   shield.addEventListener("pointerup", onUp);
   document.addEventListener("keydown", onKey);
   window.addEventListener("message", onArtifactMessage);

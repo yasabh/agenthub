@@ -84,6 +84,10 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 .page iframe { flex-grow: 1; border: 0; }
 .page-shield { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
 .hint:empty { display: none; }
+/* drawing a comment: what to do follows the pointer instead of a line at the bottom */
+.cursor-tip { position: fixed; z-index: 5; margin: 0; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--menu); color: var(--text); font-size: 0.75rem; white-space: nowrap; box-shadow: var(--shadow);
+  pointer-events: none; }
 .hint { position: fixed; z-index: 2; bottom: 6px; left: 50%; transform: translateX(-50%); margin: 0;
   pointer-events: none; color: #fff; mix-blend-mode: difference; font-size: 0.75rem; font-weight: 600;
   white-space: nowrap; text-shadow: 0 0 10px rgb(255 255 255 / 0.25), 0 0 4px rgb(255 255 255 / 0.2); }
@@ -95,8 +99,6 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
   -webkit-tap-highlight-color: transparent; }
 .icon:hover, .back:hover, .pick:hover { background: var(--field); }
 .icon svg { width: 18px; height: 18px; }
-#comment { padding: 0 8px 0 6px; font-size: 12px; } /* icon + label */
-#comment .badge { right: auto; left: 16px; } /* the count sits on the icon, not the label */
 .back svg { width: 16px; height: 16px; }
 .icon[aria-pressed="true"] { background: var(--field); }
 .split { display: flex; align-items: center; }
@@ -224,7 +226,6 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 /* --- phone: Play keeps its bar on top, comments open as a sheet at the bottom --- */
 @media (max-width: 700px) {
   .search { width: 100%; order: 1; }
-  #comment .label { display: none; }
   body.viewing .bar { flex-wrap: nowrap; }
   body.viewing #viewer-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; }
