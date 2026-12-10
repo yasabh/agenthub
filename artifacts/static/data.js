@@ -11,9 +11,9 @@ export function pausePollsWhile(isBusy) {
 export async function load() {
   if (document.hidden || paused()) return;
   try {
-    const response = await fetch("api/board", { priority: "low", signal: AbortSignal.timeout(POLL_MS) });
+    const response = await fetch("/api/board", { priority: "low", signal: AbortSignal.timeout(POLL_MS) });
     if (!response.ok) throw new Error(`board ${response.status}`);
-    set({ ...(await response.json()), offline: false });
+    set({ ...(await response.json()), offline: false, loaded: true });
   } catch {
     set({ offline: true });
   }

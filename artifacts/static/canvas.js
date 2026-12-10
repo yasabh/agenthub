@@ -147,7 +147,7 @@ function onUp() {
   gesture = null;
   $("canvas").classList.remove("grabbing");
   if (done?.kind !== "move" || !state.layout[done.name]) return;
-  post("api/layout", { name: done.name, ...state.layout[done.name] });
+  post("/api/layout", { name: done.name, ...state.layout[done.name] });
 }
 
 /** A frame opens in Play. */

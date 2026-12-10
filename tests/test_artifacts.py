@@ -80,9 +80,10 @@ check("play.js served", request("GET", "/play.js")[0], 200)
 
 print("canvas")
 check("canvas page served", request("GET", "/canvas")[0], 200)
+check("a page link serves the canvas", request("GET", "/canvas/shop/cart")[0], 200)
 status, headers, _ = request("GET", "/?project=shop")
 check("/ redirects to the canvas, keeps the project", (status, dict(headers)["Location"]),
-      (302, "/canvas?project=shop"))
+      (302, "/canvas/shop"))
 check("bare / redirects to the canvas", dict(request("GET", "/")[1])["Location"], "/canvas")
 for path in ["/files/../secret.html", "/files/%2e%2e%2fsecret.html", "/files/link.html",
              "/files/notes.txt", "/files/.a.html", "/server.py"]:

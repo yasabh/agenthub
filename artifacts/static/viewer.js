@@ -34,7 +34,7 @@ export function renderViewer() {
   const file = fileOf(state.viewing);
   $("viewer-name").textContent = titleOf(state.viewing);
   $("viewer-name").title = state.viewing;
-  $("viewer-gone").hidden = Boolean(file);
+  $("viewer-gone").hidden = Boolean(file) || !state.loaded;
   $("page").hidden = !file;
   if (file) fitPage();
   $("viewer-tab").hidden = !file;

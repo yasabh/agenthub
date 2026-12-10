@@ -211,7 +211,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         path = url.path
         if path == "/":  # old links keep working, with their ?project=
-            self.redirect(f"/canvas?{url.query}" if url.query else "/canvas")
+            project = urllib.parse.parse_qs(url.query).get("project", [""])[0]
+            self.redirect(f"/canvas/{urllib.parse.quote(project, safe='')}" if project else "/canvas")
+        elif path.startswith("/canvas/"):  # /canvas/<project>[/<screen>]: the page reads it
+            self.send(200, (STATIC_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif path in STATIC_FILES:
             file, content_type = STATIC_FILES[path]
             self.send(200, (STATIC_DIR / file).read_bytes(), content_type)

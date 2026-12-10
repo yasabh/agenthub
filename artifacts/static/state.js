@@ -16,16 +16,28 @@ const GRID_Y = 290;
 const COLUMNS = 3;
 const PROJECT_KEY = "artifacts-project"; // the project last shown
 const SIZE_KEY = "artifacts-size"; // the page size last picked
+// The address is a link: /canvas/<project> is its canvas, /canvas/<project>/<screen> a page
+// in Play (file <project>-<screen>.html). Older ?project= links still open their project.
+const [LINK_PROJECT, LINK_SCREEN] = location.pathname.split("/").slice(2).map(decodeURIComponent);
 
 // --- state ---
+/** Opening a page in Play: only the pins show, not drawing; a tap opens one dialog. */
+export const PLAY_START = { pins: true, hideDialogs: true, showAll: false, open: null, commenting: false };
 export const state = {
   files: [], layout: {}, comments: [], query: "", commenting: false, draft: null,
   viewing: null, open: null, hideDialogs: false, resolving: [], offline: false, error: "",
   pan: { x: 0, y: 0 }, zoom: 1, showAll: false, pins: true,
   size: SIZES[saved(SIZE_KEY)] ? saved(SIZE_KEY) : "desktop",
   // ?project= in the link wins, so a link opens that project directly.
-  project: new URLSearchParams(location.search).get("project") ?? saved(PROJECT_KEY) ?? "",
+  project: LINK_PROJECT || new URLSearchParams(location.search).get("project")
+    || saved(PROJECT_KEY) || "",
+  loaded: false, // the first board came; until then a page in Play is not "deleted"
 };
+// A link to a page reopens it in Play, so a reload stays on it.
+if (LINK_PROJECT && LINK_SCREEN) {
+  const name = LINK_SCREEN === LINK_PROJECT ? LINK_PROJECT : `${LINK_PROJECT}-${LINK_SCREEN}`;
+  Object.assign(state, { viewing: `${name}.html`, ...PLAY_START });
+}
 const listeners = [];
 let queued = false;
 
@@ -58,9 +70,6 @@ export function setProject(project) {
   set({ project, query: "", draft: null });
 }
 
-/** Opening a page in Play: only the pins show, not drawing; a tap opens one dialog. */
-export const PLAY_START = { pins: true, hideDialogs: true, showAll: false, open: null, commenting: false };
-
 export function setSize(size) {
   save(SIZE_KEY, size);
   set({ size, open: null, draft: null });
@@ -75,7 +84,7 @@ export function frameSize() {
   return { scale: preview, w: Math.round(w * preview), h: Math.round(h * preview) };
 }
 
-export const fileUrl = (file) => `files/${encodeURIComponent(file.name)}?v=${file.mtime}`;
+export const fileUrl = (file) => `/files/${encodeURIComponent(file.name)}?v=${file.mtime}`;
 export const fileOf = (name) => state.files.find((f) => f.name === name);
 export const titleOf = (name) => fileOf(name)?.title ?? name;
 
@@ -90,7 +99,7 @@ export function ago(seconds) {
 }
 
 /** Files are named <project>-<screen>.html; one project is shown at a time. */
-const projectOf = (name) => name.replace(/\.html$/, "").split("-")[0];
+export const projectOf = (name) => name.replace(/\.html$/, "").split("-")[0];
 export const projects = () => [...new Set(state.files.map((f) => projectOf(f.name)))].sort();
 export const currentProject = () => (projects().includes(state.project) ? state.project : projects()[0]);
 const inProject = (name) => projectOf(name) === currentProject();

@@ -68,7 +68,7 @@ function onListClick(event) {
 async function saveDraft(event) {
   event.preventDefault();
   const { file, x, y, w, h } = state.draft;
-  await post("api/comments", { file, size: state.size, x, y, w, h, text: $("draft-text").value });
+  await post("/api/comments", { file, size: state.size, x, y, w, h, text: $("draft-text").value });
   $("draft-text").value = "";
   set({ draft: null });
 }
@@ -111,7 +111,7 @@ const stopHiding = (id) => set({ resolving: state.resolving.filter((other) => ot
 function sendResolve(id) {
   stopWaiting(id);
   // kept hidden until the reload after the save, so it never flashes back
-  post("api/comments/resolve", { id }).finally(() => stopHiding(id));
+  post("/api/comments/resolve", { id }).finally(() => stopHiding(id));
 }
 
 function onUndo(event) {

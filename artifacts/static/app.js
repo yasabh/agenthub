@@ -5,7 +5,7 @@ import { bindCanvas, dragging, fitAll, renderCanvas } from "./canvas.js";
 import { bindComments, draggingBubble, renderComments } from "./comments.js";
 import { load, pausePollsWhile } from "./data.js";
 import {
-  POLL_MS, SIZES, currentProject, projects, set, setProject, setSize, state, subscribe,
+  POLL_MS, SIZES, currentProject, projectOf, projects, set, setProject, setSize, state, subscribe,
 } from "./state.js";
 import { $, el, svgIcon } from "./ui.js";
 import { bindViewer, placeBar, renderHint, renderViewer } from "./viewer.js";
@@ -25,7 +25,19 @@ function renderProjects() {
   }));
 }
 
+/** The address names the project and the page in Play (see state.js), so a reload or a
+ * shared link comes back to the same spot. */
+function syncLink() {
+  const project = state.viewing ? projectOf(state.viewing) : currentProject();
+  if (!project) return; // no files yet
+  const base = state.viewing?.replace(/\.html$/, "");
+  const screen = base && (base === project ? base : base.slice(project.length + 1));
+  const link = ["/canvas", ...[project, screen].filter(Boolean).map(encodeURIComponent)].join("/");
+  if (location.pathname + location.search !== link) history.replaceState(null, "", link);
+}
+
 function render() {
+  syncLink();
   const viewing = Boolean(state.viewing);
   document.body.classList.toggle("viewing", viewing);
   $("offline").hidden = !state.offline;
@@ -60,7 +72,6 @@ function pickProject(event) {
   if (!name) return;
   $("project-menu").hidePopover();
   setProject(name);
-  history.replaceState(null, "", `?project=${encodeURIComponent(name)}`); // the address is a link
   $("filter").value = "";
   fitAll();
 }
