@@ -90,7 +90,6 @@ function bindHandlers() {
   bindViewer();
   $("project-menu").addEventListener("toggle", placeUnder($("project-button")));
   $("comment-menu").addEventListener("toggle", placeUnder($("comment-more")));
-  $("comment-list").addEventListener("toggle", placeUnder($("list-button")));
   $("project-menu").addEventListener("click", pickProject);
   $("sizes").addEventListener("click", pickSize);
   window.addEventListener("unhandledrejection", (event) => {

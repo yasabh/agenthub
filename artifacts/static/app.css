@@ -7,6 +7,7 @@
   --float: #111418ee;
   --menu: #1c1f25;
   --field: #171a21;
+  --hover: #2a303b; /* a list row or menu item under the pointer */
   --text: #e6e8ec;
   --muted: #9aa1ad;
   --line: #2a2f3a;
@@ -30,6 +31,7 @@
   --float: #ffffffee;
   --menu: #fff;
   --field: #e9edf2;
+  --hover: #d5dce7;
   --text: #1a1e26;
   --muted: #5b6372;
   --line: #d3d9e1;
@@ -133,14 +135,21 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 .menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 34px;
   padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text);
   font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }
-.menu button:hover { background: rgb(255 255 255 / 0.08); }
+.menu button:hover { background: var(--hover); }
 .menu svg { width: 16px; height: 16px; color: var(--accent); stroke-width: 2.25; }
-/* the canvas comment list: read every open comment, one click opens it in Play */
-.list { width: 340px; max-height: 70vh; overflow: auto; }
-.list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 10px 6px;
-  font-weight: 600; }
-.menu .item { justify-content: flex-start; align-items: flex-start; gap: 8px; height: auto; padding: 8px 10px; }
-.menu .item + .item { margin-top: 2px; }
+/* the canvas comment panel: read every open comment, one click opens it in Play */
+.list { flex: 0 0 320px; min-width: 0; padding: 4px; overflow: auto; border-left: 1px solid var(--bar-line);
+  background: var(--bar); color: var(--text); }
+.list[hidden] { display: none; }
+.list-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 6px; margin: 0; font-weight: 600; }
+.list-head .small { font-weight: 400; }
+.list .item .small { flex: none; white-space: nowrap; }
+.list .item { display: flex; justify-content: flex-start; align-items: flex-start; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit;
+  font-size: 0.875rem; text-align: left; cursor: pointer; }
+.list .item:hover { background: var(--hover); }
+.list .item:hover .tag { background: var(--bar); }
+.list .item + .item { margin-top: 2px; }
 .item-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .item .name { font-weight: 500; }
 .item-text { color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;

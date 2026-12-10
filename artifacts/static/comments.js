@@ -2,7 +2,7 @@
 // with Undo, hide and show. Each belongs to the page size it was made at.
 import { post } from "./data.js";
 import {
-  PLAY_START, ago, openComments, set, setSize, state, titleOf,
+  PLAY_START, ago, openComments, set, setListOpen, setSize, state, titleOf,
 } from "./state.js";
 import { $, el, playPage } from "./ui.js";
 
@@ -30,14 +30,23 @@ export function renderComments() {
 
 const SIZE_NAMES = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
 
+let listKey = ""; // what the comment list shows now
+
 /** The canvas list: every open comment of the project, all sizes, to read and jump to. */
 function renderCommentList() {
   const all = openComments(null);
   $("list-count").textContent = all.length;
   $("list-count").hidden = all.length === 0;
   $("list-button").setAttribute("aria-label", `Comments, ${all.length} open`);
+  $("list-button").setAttribute("aria-pressed", String(state.listOpen));
+  $("comment-list").hidden = !state.listOpen;
   $("list-title").textContent = all.length
     ? `${all.length} open comment${all.length === 1 ? "" : "s"}` : "No open comments";
+  // rebuilt only when something in it changes: a rebuild every poll drops the hover
+  const key = JSON.stringify(all.map((c) => [c.id, c.number, c.file, c.size, c.text, titleOf(c.file),
+    ago(Date.parse(c.created) / 1000)]));
+  if (key === listKey) return;
+  listKey = key;
   $("list-items").replaceChildren(...all.map((c) => {
     const item = el("button", { type: "button", className: "item" }, [
       el("span", { className: "pin", textContent: c.number }),
@@ -60,7 +69,6 @@ function renderCommentList() {
 function onListClick(event) {
   const item = event.target.closest(".item");
   if (!item) return;
-  $("comment-list").hidePopover();
   if (item.dataset.size !== state.size) setSize(item.dataset.size);
   set({ viewing: item.dataset.file, ...PLAY_START, open: item.dataset.id });
 }
@@ -308,6 +316,7 @@ export function bindComments() {
     set({ pins: !state.pins });
   });
   $("list-items").addEventListener("click", onListClick);
+  $("list-button").addEventListener("click", () => setListOpen(!state.listOpen));
   $("draft").addEventListener("submit", saveDraft);
   $("draft-cancel").addEventListener("click", () => set({ draft: null }));
   $("toasts").addEventListener("click", onUndo);

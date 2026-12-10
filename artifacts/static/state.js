@@ -16,6 +16,7 @@ const GRID_Y = 290;
 const COLUMNS = 3;
 const PROJECT_KEY = "artifacts-project"; // the project last shown
 const SIZE_KEY = "artifacts-size"; // the page size last picked
+const LIST_KEY = "artifacts-list"; // the canvas comment panel stays open across reloads
 // The address is a link: /canvas/<project> is its canvas, /canvas/<project>/<screen> a page
 // in Play (file <project>-<screen>.html). Older ?project= links still open their project.
 const [LINK_PROJECT, LINK_SCREEN] = location.pathname.split("/").slice(2).map(decodeURIComponent);
@@ -31,6 +32,7 @@ export const state = {
   // ?project= in the link wins, so a link opens that project directly.
   project: LINK_PROJECT || new URLSearchParams(location.search).get("project")
     || saved(PROJECT_KEY) || "",
+  listOpen: saved(LIST_KEY) === "open",
   loaded: false, // the first board came; until then a page in Play is not "deleted"
 };
 // A link to a page reopens it in Play, so a reload stays on it.
@@ -68,6 +70,11 @@ function save(key, value) {
 export function setProject(project) {
   save(PROJECT_KEY, project);
   set({ project, query: "", draft: null });
+}
+
+export function setListOpen(listOpen) {
+  save(LIST_KEY, listOpen ? "open" : "closed");
+  set({ listOpen });
 }
 
 export function setSize(size) {

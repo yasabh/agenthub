@@ -26,11 +26,7 @@
   <span class="sep play-only"></span>
   <div class="group">
     <button id="play" type="button" class="icon board-only" aria-label="Play" title="Play from the top-left frame"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"></path></svg></button>
-    <button id="list-button" type="button" class="icon board-only" popovertarget="comment-list" aria-label="Comments" title="Comments"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg><span id="list-count" class="badge" hidden></span></button>
-    <div id="comment-list" class="menu list" popover>
-      <p class="list-head"><span id="list-title"></span><span class="muted small">Click one to see it in Play</span></p>
-      <div id="list-items"></div>
-    </div>
+    <button id="list-button" type="button" class="icon board-only" aria-pressed="false" aria-controls="comment-list" aria-label="Comments" title="Comments"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg><span id="list-count" class="badge" hidden></span></button>
     <span class="split play-only">
       <button id="comment" type="button" class="icon" aria-pressed="false" aria-label="Add comment" title="Add comment"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg><span id="comment-count" class="badge" hidden></span></button>
       <button id="comment-more" type="button" class="icon more" popovertarget="comment-menu" aria-label="Comment options" title="Comment options"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></button>
@@ -63,6 +59,10 @@
     <p id="empty" class="note" hidden>No artifacts yet. Ask Claude to save HTML files in ~/sess-mockups; they show here by themselves.</p>
     <p id="no-match" class="note" hidden></p>
   </div>
+  <aside id="comment-list" class="list board-only" hidden>
+    <p class="list-head"><span id="list-title"></span><span class="muted small">Click one to see it in Play</span></p>
+    <div id="list-items"></div>
+  </aside>
   <div class="stage play-only">
     <p id="viewer-gone" class="error" hidden>This file was deleted from ~/sess-mockups. Go back to the list.</p>
     <div id="page" class="page">
