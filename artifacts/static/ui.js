@@ -43,13 +43,21 @@ export const pointOn = (event, rect, scale) => ({
   x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale,
 });
 
-/** The box dragged from `start` to the pointer, in page pixels. */
+const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+
+/** The box dragged from `start` to the pointer, in page pixels; it stays on the page
+ * even when the pointer runs past its edge. */
 export function dragBox(start, event, rect, scale) {
-  const end = pointOn(event, rect, scale);
+  const width = rect.width / scale;
+  const height = rect.height / scale;
+  const point = pointOn(event, rect, scale);
+  const end = { x: clamp(point.x, 0, width), y: clamp(point.y, 0, height) };
   let box = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y),
     w: Math.abs(end.x - start.x), h: Math.abs(end.y - start.y) };
   if (box.w * scale < MIN_BOX && box.h * scale < MIN_BOX) {
-    box = { x: start.x - CLICK_BOX / 2, y: start.y - CLICK_BOX / 2, w: CLICK_BOX, h: CLICK_BOX };
+    const size = Math.min(CLICK_BOX, width, height);
+    box = { x: clamp(start.x - size / 2, 0, width - size), y: clamp(start.y - size / 2, 0, height - size),
+      w: size, h: size };
   }
   return { x: Math.round(box.x), y: Math.round(box.y),
     w: Math.max(1, Math.round(box.w)), h: Math.max(1, Math.round(box.h)) };

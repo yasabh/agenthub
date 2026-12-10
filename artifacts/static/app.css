@@ -80,7 +80,9 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 /* size, place and scale are set by fitPage() */
 .page-inner { position: absolute; top: 0; display: flex; transform-origin: 0 0; background: #fff; }
 /* a tablet or phone page is drawn whole, its edge showing the size at a glance */
-.page-inner.device { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
+.page-inner.device { border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); background: none; }
+/* the page is rounded, not clipped, so a dialog may stand beside it */
+.page-inner.device iframe { border-radius: 17px; }
 .page iframe { flex-grow: 1; border: 0; }
 .page-shield { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
 .hint:empty { display: none; }

@@ -2,7 +2,7 @@
 // with Undo, hide and show. Each belongs to the page size it was made at.
 import { post } from "./data.js";
 import {
-  PLAY_START, SIZES, ago, openComments, pageSize, set, setSize, state, titleOf,
+  PLAY_START, SIZES, ago, openComments, set, setSize, state, titleOf,
 } from "./state.js";
 import { $, el, playPage } from "./ui.js";
 
@@ -160,6 +160,16 @@ let raised = []; // comment ids, the last one on top
 let bubbleDrag = null; // { node, startX, startY, left, top }
 export const draggingBubble = () => bubbleDrag !== null;
 
+const EDGE = 8; // a dialog stays this far inside the window, in screen pixels
+
+/** Where a dialog may sit across, in page pixels: the whole window, so beside a narrow
+ * tablet or phone page it may stand outside the page. */
+function across() {
+  const inner = $("page-inner");
+  const scale = playPage.scale;
+  return { min: (EDGE - inner.offsetLeft) / scale, max: ($("page").clientWidth - inner.offsetLeft - EDGE) / scale };
+}
+
 /** A dialog keeps its screen size on a scaled page, so in page pixels it is bigger. */
 const sizeOf = (node) => ({
   width: node.offsetWidth / playPage.scale, height: node.offsetHeight / playPage.scale,
@@ -192,7 +202,7 @@ function onBubbleMove(event) {
   const scale = playPage.scale; // screen pixels to page pixels
   const { width, height } = sizeOf(node);
   const spot = {
-    left: Math.max(0, Math.min(left + (event.clientX - startX) / scale, pageSize().w - width)),
+    left: Math.max(across().min, Math.min(left + (event.clientX - startX) / scale, across().max - width)),
     top: Math.max(0, Math.min(top + (event.clientY - startY) / scale,
       $("page-inner").offsetHeight - height)),
   };
@@ -221,15 +231,15 @@ function bubbleFor(comment) {
  * already in `taken`. Returns the spot taken. */
 function placeBubble(node, comment, taken = []) {
   const { width, height } = sizeOf(node);
-  const pageWidth = pageSize().w;
+  const room = across();
   const gap = BUBBLE_GAP / playPage.scale;
   const floor = $("page-inner").offsetHeight - HINT_ROOM / playPage.scale;
   const pinTop = comment.y - PIN_ROOM / playPage.scale;
   // the floating Play bar may cover the page's top; a dialog above the box stays below it
   const barBottom = $("bar").getBoundingClientRect().bottom - $("page-inner").getBoundingClientRect().top;
   const ceiling = Math.max(0, barBottom + BUBBLE_GAP) / playPage.scale;
-  const fitsAcross = (left) => left >= 0 && left + width <= pageWidth;
-  const atBoxLeft = Math.max(0, Math.min(comment.x, pageWidth - width));
+  const fitsAcross = (left) => left >= room.min && left + width <= room.max;
+  const atBoxLeft = Math.max(room.min, Math.min(comment.x, room.max - width));
   const besideTop = Math.max(ceiling, Math.min(comment.y, floor - height));
   const right = comment.x + comment.w + gap;
   const leftOf = comment.x - gap - width;
@@ -240,7 +250,7 @@ function placeBubble(node, comment, taken = []) {
     { left: leftOf, top: besideTop, ok: fitsAcross(leftOf) },
     { left: atBoxLeft, top: below, ok: below + height <= floor },
   ];
-  const inside = { left: Math.max(0, Math.min(comment.x + gap, pageWidth - width)), top: besideTop + gap };
+  const inside = { left: Math.max(room.min, Math.min(comment.x + gap, room.max - width)), top: besideTop + gap };
   const free = ({ left, top }) => !taken.some((other) => overlap(other,
     { left, top, right: left + width, bottom: top + height }));
   const { left, top } = spots.find((spot) => spot.ok && free(spot))
