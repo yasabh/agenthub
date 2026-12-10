@@ -1,0 +1,17 @@
+name: test
+
+# Runs the tests on every push and PR; they need no dependencies.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_sess.py
+      - run: python3 tests/test_artifacts.py
