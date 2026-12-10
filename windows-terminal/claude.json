@@ -1,0 +1,10 @@
+{
+  "profiles": [
+    {
+      "name": "Claude Code",
+      "icon": "✴️",
+      "commandline": "wsl.exe --cd ~ -- bash -lic claude",
+      "font": { "face": "Cascadia Code", "size": 10 }
+    }
+  ]
+}
