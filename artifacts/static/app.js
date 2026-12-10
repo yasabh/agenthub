@@ -53,6 +53,7 @@ function pickProject(event) {
   if (!name) return;
   $("project-menu").hidePopover();
   setProject(name);
+  history.replaceState(null, "", `?project=${encodeURIComponent(name)}`); // the address is a link
   $("filter").value = "";
   fitAll();
 }

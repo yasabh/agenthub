@@ -73,7 +73,7 @@ it; it stops itself after 30 idle minutes and stays off.
 
 | Helper | What it is | Open |
 |---|---|---|
-| `artifacts` | The HTML files in `~/sess-mockups/`, one project at a time (`<project>-<screen>.html`), as frames on a canvas: drag, arrows for links between files, Play to click through, comments pinned on a page | `http://127.0.0.1:8090` |
+| `artifacts` | The HTML files in `~/sess-mockups/`, one project at a time (`<project>-<screen>.html`), as frames on a canvas: drag, arrows for links between files, Play to click through, comments pinned on a page | `http://127.0.0.1:8090/canvas?project=<project>` |
 | `browser` | Chromium that Claude drives (Playwright MCP), which you watch or log in to through noVNC | `http://127.0.0.1:6080/vnc.html` |
 
 Once, on each laptop:
@@ -98,7 +98,7 @@ Idle means: no canvas tab open (`artifacts`); nobody connected to MCP or noVNC
 (`browser`). Logins live in the `browser-profile` volume; never copy or back it up.
 
 From the other laptop, once on the laptop running them (only your tailnet can open it):
-`sudo tailscale serve --bg 8090`, then open `https://<that-laptop>.<tailnet>.ts.net/`.
+`sudo tailscale serve --bg 8090`, then open `https://<that-laptop>.<tailnet>.ts.net/canvas`.
 Stop with `sudo tailscale serve reset`. Never `tailscale funnel`: that puts it on
 the internet. noVNC and MCP stay on this laptop.
 

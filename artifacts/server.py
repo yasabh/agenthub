@@ -51,7 +51,7 @@ MAX_COMMENT_CHARS: Final = 2000
 MAX_BODY_BYTES: Final = 64 * 1024
 MAX_COORD: Final = 100_000
 STATIC_FILES: Final = {
-    "/": ("index.html", "text/html; charset=utf-8"),
+    "/canvas": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in (
         "app.js", "state.js", "ui.js", "data.js", "canvas.js", "comments.js", "viewer.js",
@@ -192,13 +192,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def redirect(self, location: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def send_json(self, status: int, value: object) -> None:
         self.send(status, json.dumps(value).encode(), "application/json")
 
     def do_GET(self) -> None:
         Handler.last_request = time.monotonic()
-        path = urllib.parse.urlsplit(self.path).path
-        if path in STATIC_FILES:
+        url = urllib.parse.urlsplit(self.path)
+        path = url.path
+        if path == "/":  # old links keep working, with their ?project=
+            self.redirect(f"/canvas?{url.query}" if url.query else "/canvas")
+        elif path in STATIC_FILES:
             file, content_type = STATIC_FILES[path]
             self.send(200, (STATIC_DIR / file).read_bytes(), content_type)
         elif path == "/api/board":

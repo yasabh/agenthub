@@ -15,7 +15,8 @@ const PROJECT_KEY = "artifacts-project"; // the project last shown
 export const state = {
   files: [], layout: {}, comments: [], query: "", commenting: false, draft: null,
   viewing: null, offline: false, error: "", pan: { x: 0, y: 0 }, zoom: 1, panel: false, pins: true,
-  project: saved(PROJECT_KEY) ?? "",
+  // ?project= in the link wins, so a link opens that project directly.
+  project: new URLSearchParams(location.search).get("project") ?? saved(PROJECT_KEY) ?? "",
 };
 const listeners = [];
 let queued = false;
