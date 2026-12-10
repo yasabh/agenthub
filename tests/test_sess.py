@@ -2,6 +2,7 @@
 """Quick tests without dependencies:  python3 tests/test_sess.py"""
 from __future__ import annotations
 
+import argparse
 import os
 import pathlib
 import re
@@ -47,6 +48,38 @@ def fake_runner(sessions: dict):
     return run
 
 
+def recording_runner(base, calls: list, home: str, fail: str = ""):
+    """Wraps a fake runner: records each command, answers printenv HOME, and makes
+    the command named `fail` exit 1."""
+    def run(command, **kwargs):
+        calls.append(command)
+        if command[0] == fail:
+            return subprocess.CompletedProcess(command, 1, "", f"{fail} broke")
+        if "printenv" in command:
+            return subprocess.CompletedProcess(command, 0, f"{home}\n", "")
+        if command[0] == "scp" or "send-keys" in command:
+            return subprocess.CompletedProcess(command, 0, "", "")
+        return base(command, **kwargs)
+    return run
+
+
+class Exec(Exception):
+    """Raised by fake_execvp: execvp never returns, so the test must stop there too."""
+
+
+def fake_execvp(_file, argv):
+    raise Exec(argv)
+
+
+def ran(call) -> list | None:
+    """The argv `call` would exec, or None if it did not exec."""
+    try:
+        call()
+    except Exec as exec_call:
+        return exec_call.args[0]
+    return None
+
+
 with tempfile.TemporaryDirectory() as d:
     root = pathlib.Path(d)
     os.environ["SESS_PEERS_FILE"] = str(root / "peers")
@@ -89,12 +122,64 @@ with tempfile.TemporaryDirectory() as d:
     (chats / "s1.jsonl").write_text("{}\n")
     check("history found", sess.has_history(folder), True)
 
-    print("new: bad folder name")
+    print("commands run (exec captured, nothing really runs)")
+    real_execvp = sess.os.execvp
+    sess.os.execvp = fake_execvp
+    os.chdir(folder)
+    check("new with history continues", ran(lambda: sess.main(["new"])),
+          ["tmux", "new-session", "-A", "-s", "myproject", "-c", str(folder),
+           "claude", "--continue"])
     odd = root / "work" / "Odd Name"
     odd.mkdir()
     os.chdir(odd)
     refused("refuses folder name without --name", lambda: sess.main(["new"]))
+    check("new --name, no history", ran(lambda: sess.main(["new", "--name", "odd"])),
+          ["tmux", "new-session", "-A", "-s", "odd", "-c", str(odd), "claude"])
     os.chdir(root)
+    here = argparse.Namespace(name="myproject", on=None)
+    check("open local attaches", ran(lambda: sess.cmd_open(here, run)),
+          ["tmux", "attach", "-t", "myproject"])
+    remote = ["ssh", "-t", "-o", f"ConnectTimeout={sess.SSH_CONNECT_TIMEOUT_SECONDS}",
+              "laptop-b", "tmux", "attach", "-t", "report"]
+    found = argparse.Namespace(name="report", on=None)
+    check("open on peer goes over ssh", ran(lambda: sess.cmd_open(found, run)), remote)
+    check("open --on skips lookup", ran(lambda: sess.main(["open", "report", "--on", "laptop-b"])),
+          remote)
+    refused("refuses option-like --on",
+            lambda: sess.main(["open", "report", "--on", "-oProxyCommand=x"]))
+    sess.os.execvp = real_execvp
+
+    print("send")
+    shot = root / "My Shot;1.png"
+    shot.write_bytes(b"png")
+    calls: list = []
+    remote_send = recording_runner(run, calls, "/home/me")
+    sess.cmd_send(argparse.Namespace(file=str(shot), name="report", on=None), remote_send)
+    scp, typed = calls[-2], calls[-1]
+    sent_name = scp[-1].split("/")[-1]
+    check("file name made plain", re.fullmatch(r"\d{8}-\d{6}-My-Shot-1\.png", sent_name)
+          is not None, True)
+    check("scp to the peer's inbox", scp[:2] + scp[-3:],
+          ["scp", "-o", "--", str(shot), f"laptop-b:sess-inbox/{sent_name}"])
+    check("path typed into that exact session", typed[3:],
+          ["laptop-b", "tmux", "send-keys", "-t", "=report:",
+           f"/home/me/sess-inbox/{sent_name}", "Space"])
+    odd_home = recording_runner(run, [], "/home/a b")
+    refused("refuses a home path with spaces", lambda: sess.cmd_send(
+        argparse.Namespace(file=str(shot), name="report", on=None), odd_home))
+    refused("refuses a missing file", lambda: sess.cmd_send(
+        argparse.Namespace(file=str(root / "nope.png"), name="report", on=None), remote_send))
+    failing = recording_runner(run, [], "/home/me", fail="scp")
+    refused("stops when scp fails", lambda: sess.cmd_send(
+        argparse.Namespace(file=str(shot), name="report", on=None), failing))
+    os.environ["HOME"] = str(root / "home")
+    (root / "home").mkdir()
+    calls.clear()
+    sess.cmd_send(argparse.Namespace(file=str(shot), name="myproject", on=None), remote_send)
+    copied = list((root / "home" / "sess-inbox").iterdir())
+    check("local: copied into the inbox", [path.read_bytes() for path in copied], [b"png"])
+    check("local: path typed", calls[-1],
+          ["tmux", "send-keys", "-t", "=myproject:", str(copied[0]), "Space"])
 
 print()
 if failed:

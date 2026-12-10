@@ -9,6 +9,9 @@ and Claude login stay on the laptop that owns them.
     sess                          list sessions on this laptop and its peers
     sess new [--name N]           start or reattach a session for this folder
     sess open <name> [--on PEER]  attach here, or over SSH where it runs
+    sess send <file> <name> [--on PEER]
+                                  copy a file (e.g. a screenshot) to the laptop
+                                  running <name>, and type its path in the prompt
 """
 from __future__ import annotations
 
@@ -16,8 +19,10 @@ import argparse
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import time
 from typing import Callable, Final
 
 # SSH gives up on a laptop that is off after this long.
@@ -26,6 +31,11 @@ SSH_CONNECT_TIMEOUT_SECONDS: Final = 5
 NAME_RE: Final = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # Never starts with "-", so a peer cannot be read as an ssh option.
 SSH_TARGET_RE: Final = re.compile(r"([a-z_][a-z0-9_-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}")
+# Sent files land in this folder under the home of the laptop running the session.
+INBOX: Final = "sess-inbox"
+# A sent file's path is typed into a prompt and read by a remote shell: keep it plain.
+UNSAFE_FILE_CHARS: Final = re.compile(r"[^A-Za-z0-9._-]")
+SAFE_HOME_RE: Final = re.compile(r"/[A-Za-z0-9._/-]+")
 
 Runner = Callable[..., subprocess.CompletedProcess]
 
@@ -142,12 +152,58 @@ def find_session(name: str, run: Runner = subprocess.run) -> str | None:
     return found[0]
 
 
-def cmd_open(args: argparse.Namespace) -> int:
-    peer = args.on if args.on else find_session(args.name)
+def cmd_open(args: argparse.Namespace, run: Runner = subprocess.run) -> int:
+    peer = args.on if args.on else find_session(args.name, run)
     attach = ["tmux", "attach", "-t", args.name]
     if peer is None:
         os.execvp("tmux", attach)
     os.execvp("ssh", ["ssh", "-t", *ssh_command(peer, *attach)[1:]])
+
+
+def run_or_exit(command: list[str], run: Runner) -> str:
+    result = run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit(f"{command[0]} failed: {result.stderr.strip() or result.returncode}")
+    return result.stdout
+
+
+def inbox_name(source: pathlib.Path) -> str:
+    """A unique, plain file name: the time stamp keeps a second image.png from
+    overwriting the first while Claude may still read it."""
+    plain = UNSAFE_FILE_CHARS.sub("-", source.name).lstrip(".-") or "file"
+    return f"{time.strftime('%Y%m%d-%H%M%S')}-{plain}"
+
+
+def remote_inbox(peer: str, run: Runner) -> str:
+    """Create the inbox on `peer` and return its absolute path."""
+    # "&&" is meant for the remote shell; every other part is a fixed word.
+    home = run_or_exit(ssh_command(peer, "mkdir", "-p", INBOX, "&&", "printenv", "HOME"), run)
+    home = home.strip()
+    if not SAFE_HOME_RE.fullmatch(home):
+        raise SystemExit(f"{peer}: home folder {home!r} is not a plain path; send by hand")
+    return f"{home}/{INBOX}"
+
+
+def cmd_send(args: argparse.Namespace, run: Runner = subprocess.run) -> int:
+    source = pathlib.Path(args.file).resolve()  # absolute, so scp never reads "a:b" as a host
+    if not source.is_file():
+        raise SystemExit(f"not a file: {args.file}")
+    peer = args.on if args.on else find_session(args.name, run)
+    name = inbox_name(source)
+    # "=name:" matches that session exactly; tmux would otherwise accept a prefix.
+    type_path = ["tmux", "send-keys", "-t", f"={args.name}:"]
+    if peer is None:
+        inbox = pathlib.Path.home() / INBOX
+        inbox.mkdir(exist_ok=True)
+        shutil.copyfile(source, inbox / name)
+        run_or_exit([*type_path, str(inbox / name), "Space"], run)
+    else:
+        inbox = remote_inbox(peer, run)
+        run_or_exit(["scp", "-o", f"ConnectTimeout={SSH_CONNECT_TIMEOUT_SECONDS}", "--",
+                     str(source), f"{peer}:{INBOX}/{name}"], run)
+        run_or_exit(ssh_command(peer, *type_path, f"{inbox}/{name}", "Space"), run)
+    print(f"sent {source.name} to {args.name} on {peer or 'this laptop'}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -159,9 +215,13 @@ def main(argv: list[str] | None = None) -> int:
     open_parser = sub.add_parser("open")
     open_parser.add_argument("name", type=session_name)
     open_parser.add_argument("--on", type=ssh_target, help="peer to open it on")
+    send_parser = sub.add_parser("send")
+    send_parser.add_argument("file")
+    send_parser.add_argument("name", type=session_name)
+    send_parser.add_argument("--on", type=ssh_target, help="peer the session runs on")
     args = parser.parse_args(argv)
     handlers = {"peer": cmd_peer, "list": cmd_list, None: cmd_list,
-                "new": cmd_new, "open": cmd_open}
+                "new": cmd_new, "open": cmd_open, "send": cmd_send}
     return handlers[args.cmd](args)
 
 
