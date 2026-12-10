@@ -129,12 +129,13 @@ function onDown(event) {
   const origin = name ? shownFiles().find((f) => f.name === name) : state.pan;
   gesture = { kind: name ? "move" : "pan", name, startX: event.clientX, startY: event.clientY, origin };
   $("canvas").setPointerCapture(event.pointerId);
+  $("canvas").classList.add("grabbing");
 }
 
 function onMove(event) {
   if (drawing) {
     const box = dragBox(drawing.start, event, drawing.rect, drawing.scale);
-    return set({ draft: { file: drawing.name, ...box } });
+    return set({ draft: { file: drawing.name, ...box, drawing: true } });
   }
   if (!gesture) return;
   const scale = gesture.kind === "move" ? state.zoom : 1;
@@ -149,11 +150,12 @@ function onUp(event) {
     const box = dragBox(drawing.start, event, drawing.rect, drawing.scale);
     set({ draft: { file: drawing.name, ...box } });
     drawing = null;
-    $("draft-text").focus();
+    queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
     return;
   }
   const done = gesture;
   gesture = null;
+  $("canvas").classList.remove("grabbing");
   if (done?.kind !== "move" || !state.layout[done.name]) return;
   post("api/layout", { name: done.name, ...state.layout[done.name] });
 }

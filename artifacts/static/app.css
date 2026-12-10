@@ -1,7 +1,9 @@
 /* --- tokens --- */
 :root {
   color-scheme: dark;
-  --bg: #0b0d10;
+  --bg: #12151a;
+  --bar: #1b1f26;
+  --bar-line: #363c49;
   --float: #111418ee;
   --menu: #1c1f25;
   --field: #171a21;
@@ -17,6 +19,29 @@
   --warn: #e8b45a;
   --err: #f08a8a;
   --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  --bar-shadow: 0 1px 6px rgb(0 0 0 / 0.45);
+}
+/* cool grey-blue, so the canvas is never mistaken for a mockup on it */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --bar: #fff;
+  --bar-line: #c3cad5;
+  --float: #ffffffee;
+  --menu: #fff;
+  --field: #e9edf2;
+  --text: #1a1e26;
+  --muted: #5b6372;
+  --line: #d3d9e1;
+  --line2: #e2e6ec;
+  --dot: #cfd5de;
+  --arrow: #8a93a1;
+  --accent: #2c66cc;
+  --accent-wash: rgb(44 102 204 / 0.10);
+  --warn: #9a6200;
+  --err: #c23b3b;
+  --shadow: 0 12px 32px rgb(20 30 50 / 0.14);
+  --bar-shadow: 0 1px 4px rgb(20 30 50 / 0.08);
 }
 
 /* --- base --- */
@@ -40,19 +65,23 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 
 /* --- layout --- */
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px;
-  border-bottom: 1px solid var(--line2); }
+/* the bar stands apart from the dotted canvas */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; position: relative;
+  z-index: 1; background: var(--bar); border-bottom: 1px solid var(--bar-line); box-shadow: var(--bar-shadow); }
 .layout { flex-grow: 1; display: flex; flex-wrap: wrap; min-height: 0; }
 .canvas, .stage { background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 20px 20px; }
 .canvas { flex: 999 1 640px; min-width: 0; min-height: 70dvh; position: relative; overflow: hidden;
   user-select: none; touch-action: none; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.panel { flex: 1 1 260px; border-left: 1px solid var(--line2); padding: 12px; display: flex;
-  flex-direction: column; gap: 10px; }
+/* same surface as the bar, so the panel stands apart from the dotted canvas */
+.panel { flex: 1 1 260px; border-left: 1px solid var(--bar-line); padding: 12px; display: flex;
+  flex-direction: column; gap: 10px; background: var(--bar); }
+.panel .card { border-color: var(--line); }
 .banner { padding: 6px 16px; border-bottom: 1px solid var(--line2); }
 .note { position: absolute; left: 40px; top: 40px; color: var(--muted); }
 .stage { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; }
-.page { position: relative; flex-grow: 1; display: flex; min-height: 70dvh; background: #fff; }
+.page { position: relative; flex-grow: 1; display: flex; min-height: 70dvh; overflow: hidden; }
+.page-inner { position: absolute; top: 0; width: 1200px; display: flex; transform-origin: 0 0; background: #fff; } /* PAGE_W */
 .page iframe { flex-grow: 1; border: 0; }
 .page-shield { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
 .hint { display: none; }
@@ -77,7 +106,7 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
   font-weight: 600; line-height: 14px; }
 .zoom { min-width: 40px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 .search { display: flex; align-items: center; gap: 6px; height: 30px; width: 200px; padding: 0 8px;
-  background: var(--field); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+  background: var(--bg); border: 1px solid var(--bar-line); border-radius: 8px; color: var(--muted); }
 .search svg { width: 14px; height: 14px; flex: none; }
 .search input { all: unset; width: 100%; color: var(--text); }
 .search input::placeholder { color: #8a919c; }
@@ -105,6 +134,26 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 .card { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line2); border-radius: 8px; }
 .draft { border-color: var(--accent); }
 .card .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Play: a comment opens as a small dialog beside its box instead of in the panel */
+.bubble { position: absolute; z-index: 3; width: 250px; gap: 6px; padding: 10px; border-color: var(--line);
+  border-radius: 10px; background: var(--menu); box-shadow: var(--shadow); }
+.bubble.draft { border-color: var(--accent); z-index: 999; } /* the comment being written is always on top */
+.page .area .pin, .bubble { pointer-events: auto; }
+.page .area .pin { cursor: pointer; }
+#page-bubbles .bubble { cursor: grab; user-select: none; touch-action: none; } /* drag aside when they pile up */
+/* Resolve waits a few seconds with an Undo, above the Play hint */
+/* several resolves stack upwards, the newest at the bottom */
+.toasts { position: fixed; z-index: 4; bottom: 26px; left: 50%; transform: translateX(-50%); display: flex;
+  flex-direction: column; align-items: stretch; gap: 6px; }
+.toast { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--menu); color: var(--text);
+  box-shadow: var(--shadow); overflow: hidden; opacity: 0.9; }
+.toast-count { min-width: 2ch; margin-left: auto; font-variant-numeric: tabular-nums; }
+/* the line runs out with the Undo time */
+.toast-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--accent);
+  transform-origin: left; animation: undo-time 5s linear forwards; }
+@keyframes undo-time { to { transform: scaleX(0); } }
+.page .area.open { box-shadow: 0 0 0 3px var(--accent-wash); }
 .pin { width: 20px; height: 20px; flex: none; border-radius: 10px 10px 10px 2px; background: var(--accent);
   color: var(--accent-text); font-size: 0.6875rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -124,6 +173,9 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 .preview .area { border-width: 1px; border-radius: 2px; }
 .preview .area .pin { transform: scale(0.7); transform-origin: bottom left; left: -6px; top: -16px; }
 .shield { position: absolute; inset: 0; cursor: pointer; }
+/* empty space pans: an open hand, a closed one while a pan or a frame move runs */
+.canvas { cursor: grab; }
+.canvas.grabbing, .canvas.grabbing * { cursor: grabbing; }
 .canvas.commenting .shield { cursor: crosshair; }
 .arrows { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .arrows path { fill: none; stroke: var(--arrow); stroke-width: 2; }
@@ -134,14 +186,18 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
   body.viewing .bar { position: fixed; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%);
     flex-wrap: nowrap; padding: 4px 8px; border: 1px solid var(--line); border-radius: 12px;
     background: var(--float); backdrop-filter: blur(8px); box-shadow: var(--shadow); }
+  body.viewing .bar { cursor: grab; } /* drag it by its empty space, away from what it covers */
   body.viewing .layout { position: fixed; inset: 0; }
   body.viewing .page { min-height: 0; }
   body.viewing .panel { position: fixed; z-index: 2; top: 64px; right: 12px; bottom: 12px; width: 280px;
     border: 1px solid var(--line); border-radius: 12px; background: var(--float); backdrop-filter: blur(8px); }
   body.viewing .banner { position: fixed; z-index: 3; bottom: 48px; left: 50%; transform: translateX(-50%);
     border-radius: 12px; border: 1px solid var(--line); background: var(--float); }
-  body.viewing .hint { display: block; position: fixed; z-index: 2; bottom: 12px; left: 50%; transform: translateX(-50%);
-    padding: 4px 10px; border-radius: 12px; background: #0009; color: #fff; font-size: 0.75rem; }
+  body.viewing .hint { display: block; position: fixed; z-index: 2; bottom: 6px; left: 50%; transform: translateX(-50%);
+    /* no box: "difference" turns the text dark on a light page and light on a dark one */
+    pointer-events: none; color: #fff; mix-blend-mode: difference; font-size: 0.75rem; font-weight: 600;
+    /* a wide soft glow, inverted with the text, so it lifts off busy parts of the page */
+    text-shadow: 0 0 10px rgb(255 255 255 / 0.25), 0 0 4px rgb(255 255 255 / 0.2); }
 }
 
 /* --- phone: Play keeps its bar on top, comments open as a sheet at the bottom --- */

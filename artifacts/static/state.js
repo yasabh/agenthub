@@ -14,7 +14,7 @@ const PROJECT_KEY = "artifacts-project"; // the project last shown
 // --- state ---
 export const state = {
   files: [], layout: {}, comments: [], query: "", commenting: false, draft: null,
-  viewing: null, offline: false, error: "", pan: { x: 0, y: 0 }, zoom: 1, panel: false, pins: true,
+  viewing: null, open: null, hideDialogs: false, resolving: [], offline: false, error: "", pan: { x: 0, y: 0 }, zoom: 1, panel: false, pins: true,
   // ?project= in the link wins, so a link opens that project directly.
   project: new URLSearchParams(location.search).get("project") ?? saved(PROJECT_KEY) ?? "",
 };
@@ -93,5 +93,5 @@ export function openComments() {
   return state.comments
     .filter((c) => inProject(c.file))
     .map((c, index) => ({ ...c, number: index + 1 }))
-    .filter((c) => !c.resolved && fileOf(c.file));
+    .filter((c) => !c.resolved && !state.resolving.includes(c.id) && fileOf(c.file));
 }

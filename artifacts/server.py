@@ -54,7 +54,7 @@ STATIC_FILES: Final = {
     "/canvas": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in (
-        "app.js", "state.js", "ui.js", "data.js", "canvas.js", "comments.js", "viewer.js",
+        "app.js", "theme.js", "state.js", "ui.js", "data.js", "canvas.js", "comments.js", "viewer.js",
         "play.js")},
 }
 PAGE_CSP: Final = ("default-src 'self'; frame-src 'self'; object-src 'none'; "

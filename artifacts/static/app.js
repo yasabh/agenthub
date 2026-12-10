@@ -2,11 +2,11 @@
 //   state.js (state, set, rules) <- ui.js (DOM helpers) <- data.js (API)
 //   <- canvas.js, comments.js, viewer.js (views) <- app.js (render, start)
 import { bindCanvas, dragging, fitAll, renderCanvas } from "./canvas.js";
-import { bindComments, renderComments } from "./comments.js";
+import { bindComments, draggingBubble, renderComments } from "./comments.js";
 import { load, pausePollsWhile } from "./data.js";
 import { POLL_MS, currentProject, projects, set, setProject, state, subscribe } from "./state.js";
 import { $, el, svgIcon } from "./ui.js";
-import { bindViewer, renderViewer } from "./viewer.js";
+import { bindViewer, placeBar, renderViewer } from "./viewer.js";
 
 const CHECK = "M5 12l5 5 9-10";
 
@@ -30,6 +30,7 @@ function render() {
   $("error").hidden = !state.error;
   $("error").textContent = state.error;
   renderComments();
+  placeBar();
   if (viewing) return renderViewer();
   renderProjects();
   renderCanvas();
@@ -72,7 +73,7 @@ function bindHandlers() {
 
 function start() {
   subscribe(render);
-  pausePollsWhile(dragging);
+  pausePollsWhile(() => dragging() || draggingBubble());
   bindHandlers();
   render();
   load();

@@ -5,6 +5,12 @@ const CLICK_BOX = 40;
 
 export const $ = (id) => document.getElementById(id);
 
+/** Play lays a page out at the canvas preview width and scales it to the window, so a
+ * comment box stays on the same content whatever the window size. Coordinates inside
+ * #page-inner are page pixels; `scale` turns screen pixels into them. */
+export const PAGE_W = 1200;
+export const playPage = { scale: 1 };
+
 export function el(tag, props = {}, children = []) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -29,6 +35,7 @@ export function area(comment, scale) {
   node.style.width = `${comment.w * scale}px`;
   node.style.height = `${comment.h * scale}px`;
   if (comment.number) node.append(el("span", { className: "pin", textContent: comment.number }));
+  if (comment.id) node.dataset.id = comment.id;
   return node;
 }
 

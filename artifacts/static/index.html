@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>Artifacts</title>
 <link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header class="bar">
+<header id="bar" class="bar">
   <button id="back" type="button" class="back play-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Back</button>
   <button id="project-button" type="button" class="pick board-only" popovertarget="project-menu" title="Project"><span id="project-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
   <div id="project-menu" class="menu" popover role="menu"></div>
@@ -34,6 +35,7 @@
     <span id="zoom" class="zoom">100%</span>
     <button id="zoom-in" type="button" class="icon" aria-label="Zoom in" title="Zoom in (Ctrl + scroll)"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"></path></svg></button>
     <button id="fit" type="button" class="icon" aria-label="Fit all" title="Fit all"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg></button>
+    <button id="theme" type="button" class="icon" aria-label="Change theme" title="Change theme: follows your system until you pick one"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"></path></svg></button>
   </div>
 </header>
 <p id="offline" class="banner warn" hidden>Not updating: the laptop or the container is off. Trying again every 2 seconds.</p>
@@ -53,9 +55,12 @@
   <div class="stage play-only">
     <p id="viewer-gone" class="error" hidden>This file was deleted from ~/sess-mockups. Go back to the list.</p>
     <div id="page" class="page">
-      <iframe id="viewer-frame" title="Artifact"></iframe>
-      <div id="page-shield" class="page-shield" hidden></div>
-      <div id="page-areas" class="areas"></div>
+      <div id="page-inner" class="page-inner">
+        <iframe id="viewer-frame" title="Artifact"></iframe>
+        <div id="page-shield" class="page-shield" hidden></div>
+        <div id="page-areas" class="areas"></div>
+        <div id="page-bubbles" class="areas"></div>
+      </div>
     </div>
   </div>
   <aside id="panel" class="panel">
@@ -74,5 +79,6 @@
   </aside>
 </main>
 <p id="hint" class="hint play-only"></p>
+<div id="toasts" class="toasts" role="status"></div>
 </body>
 </html>
