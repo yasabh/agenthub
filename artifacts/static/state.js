@@ -121,13 +121,13 @@ export function shownFiles() {
     .filter((file) => file.name.toLowerCase().includes(query));
 }
 
-/** Open comments of the current project at the current size, numbered 1, 2, 3 in the order
- * they were made. One waiting for its Undo keeps its number meanwhile, so the others do not
- * jump. Comments from before sizes existed were made on a desktop. */
+/** Open comments of the current project at `size` (all sizes when null), numbered 1, 2, 3
+ * across every size in the order they were made, so a number names one comment. One waiting
+ * for its Undo keeps its number meanwhile, so the others do not jump. Comments from before
+ * sizes existed were made on a desktop. */
 export function openComments(size = state.size) {
   return state.comments
-    .filter((c) => inProject(c.file) && !c.resolved && fileOf(c.file)
-      && (c.size ?? "desktop") === size)
-    .map((c, index) => ({ ...c, size, number: index + 1 }))
-    .filter((c) => !state.resolving.includes(c.id));
+    .filter((c) => inProject(c.file) && !c.resolved && fileOf(c.file))
+    .map((c, index) => ({ ...c, size: c.size ?? "desktop", number: index + 1 }))
+    .filter((c) => (!size || c.size === size) && !state.resolving.includes(c.id));
 }

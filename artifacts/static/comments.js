@@ -2,7 +2,7 @@
 // with Undo, hide and show. Each belongs to the page size it was made at.
 import { post } from "./data.js";
 import {
-  PLAY_START, SIZES, ago, openComments, set, setSize, state, titleOf,
+  PLAY_START, ago, openComments, set, setSize, state, titleOf,
 } from "./state.js";
 import { $, el, playPage } from "./ui.js";
 
@@ -32,7 +32,7 @@ const SIZE_NAMES = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
 
 /** The canvas list: every open comment of the project, all sizes, to read and jump to. */
 function renderCommentList() {
-  const all = Object.keys(SIZES).flatMap((size) => openComments(size));
+  const all = openComments(null);
   $("list-count").textContent = all.length;
   $("list-count").hidden = all.length === 0;
   $("list-button").setAttribute("aria-label", `Comments, ${all.length} open`);
