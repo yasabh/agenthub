@@ -73,7 +73,7 @@ it; it stops itself after 30 idle minutes and stays off.
 
 | Helper | What it is | Open |
 |---|---|---|
-| `artifacts` | The HTML files in `~/sess-mockups/`, one project at a time (`<project>-<screen>.html`), as frames on a canvas: drag, arrows for links between files, Play to click through, comments pinned on a page | `http://127.0.0.1:8090/canvas?project=<project>` |
+| `artifacts` | The HTML files in `~/sess-mockups/`, one project at a time (`<project>-<screen>.html`), as frames on a canvas: drag, arrows for links between files, Play to click through at Desktop, Tablet or Phone size, comments drawn on the page in Play (listed on the canvas) | `http://127.0.0.1:8090/canvas?project=<project>` |
 | `browser` | Chromium that Claude drives (Playwright MCP), which you watch or log in to through noVNC | `http://127.0.0.1:6080/vnc.html` |
 
 Once, on each laptop:
