@@ -5,10 +5,9 @@ const CLICK_BOX = 40;
 
 export const $ = (id) => document.getElementById(id);
 
-/** Play lays a page out at the canvas preview width and scales it to the window, so a
- * comment box stays on the same content whatever the window size. Coordinates inside
- * #page-inner are page pixels; `scale` turns screen pixels into them. */
-export const PAGE_W = 1200;
+/** Play lays a page out at the picked size and scales it to the window, so a comment box
+ * stays on the same content whatever the window size. Coordinates inside #page-inner are
+ * page pixels; `scale` turns screen pixels into them. */
 export const playPage = { scale: 1 };
 
 export function el(tag, props = {}, children = []) {

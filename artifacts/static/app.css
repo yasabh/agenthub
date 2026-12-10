@@ -73,18 +73,20 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 .canvas { flex: 999 1 640px; min-width: 0; min-height: 70dvh; position: relative; overflow: hidden;
   user-select: none; touch-action: none; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-/* same surface as the bar, so the panel stands apart from the dotted canvas */
-.panel { flex: 1 1 260px; border-left: 1px solid var(--bar-line); padding: 12px; display: flex;
-  flex-direction: column; gap: 10px; background: var(--bar); }
-.panel .card { border-color: var(--line); }
 .banner { padding: 6px 16px; border-bottom: 1px solid var(--line2); }
 .note { position: absolute; left: 40px; top: 40px; color: var(--muted); }
 .stage { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; }
 .page { position: relative; flex-grow: 1; display: flex; min-height: 70dvh; overflow: hidden; }
-.page-inner { position: absolute; top: 0; width: 1200px; display: flex; transform-origin: 0 0; background: #fff; } /* PAGE_W */
+/* size, place and scale are set by fitPage() */
+.page-inner { position: absolute; top: 0; display: flex; transform-origin: 0 0; background: #fff; }
+/* a tablet or phone page is drawn whole, its edge showing the size at a glance */
+.page-inner.device { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
 .page iframe { flex-grow: 1; border: 0; }
 .page-shield { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
-.hint { display: none; }
+.hint:empty { display: none; }
+.hint { position: fixed; z-index: 2; bottom: 6px; left: 50%; transform: translateX(-50%); margin: 0;
+  pointer-events: none; color: #fff; mix-blend-mode: difference; font-size: 0.75rem; font-weight: 600;
+  white-space: nowrap; text-shadow: 0 0 10px rgb(255 255 255 / 0.25), 0 0 4px rgb(255 255 255 / 0.2); }
 
 /* --- toolbar --- */
 .icon, .back, .pick { display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -93,11 +95,19 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
   -webkit-tap-highlight-color: transparent; }
 .icon:hover, .back:hover, .pick:hover { background: var(--field); }
 .icon svg { width: 18px; height: 18px; }
+#comment { padding: 0 8px 0 6px; font-size: 12px; } /* icon + label */
+#comment .badge { right: auto; left: 16px; } /* the count sits on the icon, not the label */
 .back svg { width: 16px; height: 16px; }
 .icon[aria-pressed="true"] { background: var(--field); }
 .split { display: flex; align-items: center; }
 .icon.more { min-width: 18px; padding: 0 2px; }
 .icon.more svg { width: 14px; height: 14px; color: var(--muted); }
+/* the page size: one choice for the canvas and Play */
+.sizes { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 8px; background: var(--field); }
+.sizes button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.sizes button:hover { color: var(--text); }
+.sizes button[aria-pressed="true"] { background: var(--bar); color: var(--text); box-shadow: var(--bar-shadow); }
 .group { display: flex; align-items: center; gap: 4px; }
 .group + .group, .sep { border-left: 1px solid var(--line); padding-left: 8px; }
 .sep { align-self: stretch; margin: 6px 0; padding: 0; }
@@ -121,6 +131,18 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
   font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }
 .menu button:hover { background: rgb(255 255 255 / 0.08); }
 .menu svg { width: 16px; height: 16px; color: var(--accent); stroke-width: 2.25; }
+/* the canvas comment list: read every open comment, one click opens it in Play */
+.list { width: 340px; max-height: 70vh; overflow: auto; }
+.list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 10px 6px;
+  font-weight: 600; }
+.menu .item { justify-content: flex-start; align-items: flex-start; gap: 8px; height: auto; padding: 8px 10px; }
+.menu .item + .item { margin-top: 2px; }
+.item-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.item .name { font-weight: 500; }
+.item-text { color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow-wrap: anywhere; }
+.tag { flex: none; padding: 0 6px; border-radius: 4px; background: var(--field); color: var(--muted); font-size: 0.6875rem;
+  line-height: 18px; }
 
 /* --- components --- */
 .btn { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; background: transparent;
@@ -134,12 +156,13 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 .card { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line2); border-radius: 8px; }
 .draft { border-color: var(--accent); }
 .card .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Play: a comment opens as a small dialog beside its box instead of in the panel */
+/* Play: a comment opens as a small dialog beside its box */
 .bubble { position: absolute; z-index: 3; width: 250px; gap: 6px; padding: 10px; border-color: var(--line);
   border-radius: 10px; background: var(--menu); box-shadow: var(--shadow); }
 .bubble.draft { border-color: var(--accent); z-index: 999; } /* the comment being written is always on top */
 .page .area .pin, .bubble { pointer-events: auto; }
-.page .area .pin { cursor: pointer; }
+.page .area .pin { cursor: pointer; transform: scale(var(--unscale, 1)); transform-origin: bottom left; }
+.page-inner .bubble { transform: scale(var(--unscale, 1)); transform-origin: 0 0; }
 #page-bubbles .bubble { cursor: grab; user-select: none; touch-action: none; } /* drag aside when they pile up */
 /* Resolve waits a few seconds with an Undo, above the Play hint */
 /* several resolves stack upwards, the newest at the bottom */
@@ -156,32 +179,37 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 .page .area.open { box-shadow: 0 0 0 3px var(--accent-wash); }
 .pin { width: 20px; height: 20px; flex: none; border-radius: 10px 10px 10px 2px; background: var(--accent);
   color: var(--accent-text); font-size: 0.6875rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
-.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.card .row .small { flex: none; white-space: nowrap; }
 
 /* a comment's box on a page; the pin sits on its top-left corner */
 .areas { position: absolute; inset: 0; pointer-events: none; }
-.area { position: absolute; border: 2px solid var(--accent); border-radius: 6px; background: var(--accent-wash); }
+.area { position: absolute; border: 2px solid var(--accent); border-radius: 6px; }
+.area.open, .area.new { background: var(--accent-wash); } /* tinted only while it is talked about */
 .area.new { border-style: dashed; }
 .area .pin { position: absolute; left: -10px; top: -22px; }
 
-/* frames on the canvas: a 1200x760 page shown at a quarter */
-.frame { position: absolute; width: 300px; display: flex; flex-direction: column; gap: 6px; }
-.frame-head { display: flex; align-items: center; gap: 8px; min-height: 22px; cursor: grab; } /* + 6px gap = HEAD_H */
+/* frames on the canvas: the page at the picked size, scaled down (sizes set by renderCanvas) */
+.frame { position: absolute; width: var(--frame-w); display: flex; flex-direction: column; gap: 6px; }
+/* + 6px gap = HEAD_H; the name may run wider than a narrow phone frame */
+.frame-head { display: flex; align-items: center; gap: 8px; min-height: 22px; width: max(100%, 240px); cursor: grab; }
 .frame-head .ellipsis { font-weight: 500; }
-.preview { position: relative; height: 190px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
-.preview iframe { width: 1200px; height: 760px; border: 0; transform: scale(0.25); transform-origin: 0 0; pointer-events: none; }
-.preview .area { border-width: 1px; border-radius: 2px; }
-.preview .area .pin { transform: scale(0.7); transform-origin: bottom left; left: -6px; top: -16px; }
+.preview { position: relative; height: var(--frame-h); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
+.preview iframe { width: var(--page-w); height: var(--page-h); border: 0; transform: scale(var(--frame-scale));
+  transform-origin: 0 0; pointer-events: none; }
+/* comments are read in Play; a frame only counts them, and the click still opens it */
+.count { position: absolute; top: 6px; right: 6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: var(--accent); color: var(--accent-text); font-size: 0.6875rem; font-weight: 600; line-height: 20px;
+  text-align: center; pointer-events: none; }
 .shield { position: absolute; inset: 0; cursor: pointer; }
 /* empty space pans: an open hand, a closed one while a pan or a frame move runs */
 .canvas { cursor: grab; }
 .canvas.grabbing, .canvas.grabbing * { cursor: grabbing; }
-.canvas.commenting .shield { cursor: crosshair; }
 .arrows { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .arrows path { fill: none; stroke: var(--arrow); stroke-width: 2; }
 .arrows marker path { fill: var(--arrow); stroke: none; }
 
-/* --- Play: full window on a desktop, toolbar and panel float over the page --- */
+/* --- Play: full window on a desktop, the toolbar floats over the page --- */
 @media (min-width: 701px) {
   body.viewing .bar { position: fixed; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%);
     flex-wrap: nowrap; padding: 4px 8px; border: 1px solid var(--line); border-radius: 12px;
@@ -189,20 +217,16 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
   body.viewing .bar { cursor: grab; } /* drag it by its empty space, away from what it covers */
   body.viewing .layout { position: fixed; inset: 0; }
   body.viewing .page { min-height: 0; }
-  body.viewing .panel { position: fixed; z-index: 2; top: 64px; right: 12px; bottom: 12px; width: 280px;
-    border: 1px solid var(--line); border-radius: 12px; background: var(--float); backdrop-filter: blur(8px); }
   body.viewing .banner { position: fixed; z-index: 3; bottom: 48px; left: 50%; transform: translateX(-50%);
     border-radius: 12px; border: 1px solid var(--line); background: var(--float); }
-  body.viewing .hint { display: block; position: fixed; z-index: 2; bottom: 6px; left: 50%; transform: translateX(-50%);
-    /* no box: "difference" turns the text dark on a light page and light on a dark one */
-    pointer-events: none; color: #fff; mix-blend-mode: difference; font-size: 0.75rem; font-weight: 600;
-    /* a wide soft glow, inverted with the text, so it lifts off busy parts of the page */
-    text-shadow: 0 0 10px rgb(255 255 255 / 0.25), 0 0 4px rgb(255 255 255 / 0.2); }
 }
 
 /* --- phone: Play keeps its bar on top, comments open as a sheet at the bottom --- */
 @media (max-width: 700px) {
   .search { width: 100%; order: 1; }
-  .panel { border-left: 0; border-top: 1px solid var(--line); }
+  #comment .label { display: none; }
+  body.viewing .bar { flex-wrap: nowrap; }
+  body.viewing #viewer-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
 }
 @media (pointer: coarse) { .icon, .back, .pick { min-width: 44px; height: 44px; } }

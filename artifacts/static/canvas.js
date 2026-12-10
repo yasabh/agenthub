@@ -1,27 +1,28 @@
-// The canvas: frames, arrows for links between files, drag, pan, zoom, Play.
+// The canvas: frames at the picked page size, arrows for links between files, drag, pan,
+// zoom, Play. Comments are made and read in Play; a frame only counts them.
 import { post } from "./data.js";
 import {
-  FRAME_W, HEAD_H, PREVIEW_H, PREVIEW_SCALE, ago, fileUrl, openComments, set, shownFiles, state,
+  HEAD_H, PLAY_START, ago, fileUrl, frameSize, openComments, pageSize, set, shownFiles, state,
 } from "./state.js";
-import { $, area, dragBox, el, pointOn } from "./ui.js";
+import { $, el } from "./ui.js";
+
 
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 2;
 const ZOOM_STEP = 1.25;
 let gesture = null; // { kind: "pan" | "move", name?, startX, startY, origin }
-let drawing = null; // { name, rect, scale, start }: a comment box being dragged on a frame
 
-export const dragging = () => gesture !== null || drawing !== null;
+export const dragging = () => gesture !== null;
 
 // --- render ---
 /** Right side to left side; a link back to the left runs left side to right side. */
-function arrowPath(from, to) {
-  const back = to.x + FRAME_W <= from.x;
+function arrowPath(from, to, frame) {
+  const back = to.x + frame.w <= from.x;
   const direction = back ? -1 : 1;
-  const startX = back ? from.x : from.x + FRAME_W;
-  const endX = back ? to.x + FRAME_W + 4 : to.x - 4;
-  const startY = from.y + HEAD_H + PREVIEW_H / 2;
-  const endY = to.y + HEAD_H + PREVIEW_H / 2;
+  const startX = back ? from.x : from.x + frame.w;
+  const endX = back ? to.x + frame.w + 4 : to.x - 4;
+  const startY = from.y + HEAD_H + frame.h / 2;
+  const endY = to.y + HEAD_H + frame.h / 2;
   const bend = direction * Math.max(40, Math.abs(endX - startX) / 2);
   return `M ${startX} ${startY} C ${startX + bend} ${startY}, ${endX - bend} ${endY}, ${endX} ${endY}`;
 }
@@ -31,13 +32,13 @@ function makeFrame(file) {
   iframe.setAttribute("sandbox", "allow-scripts");
   return el("div", { className: "frame" }, [
     el("div", { className: "frame-head" }, [el("span", { className: "ellipsis name" })]),
-    el("div", { className: "preview" }, [iframe, el("div", { className: "shield" })]),
+    el("div", { className: "preview" }, [iframe, el("div", { className: "shield" }),
+      el("span", { className: "count", hidden: true })]),
     el("span", { className: "muted small changed" }),
   ]);
 }
 
 function renderFrames(files, comments) {
-  const draft = state.draft && !state.viewing ? [state.draft] : [];
   const box = $("frames");
   const existing = new Map([...box.children].map((node) => [node.dataset.name, node]));
   for (const file of files) {
@@ -51,9 +52,11 @@ function renderFrames(files, comments) {
     node.querySelector(".changed").textContent = ago(file.mtime);
     const iframe = node.querySelector("iframe");
     if (iframe.dataset.src !== fileUrl(file)) iframe.src = iframe.dataset.src = fileUrl(file);
-    node.querySelectorAll(".preview .area").forEach((old) => old.remove());
-    node.querySelector(".preview").append(...[...(state.pins ? comments : []), ...draft]
-      .filter((c) => c.file === file.name).map((c) => area(c, PREVIEW_SCALE)));
+    const count = comments.filter((c) => c.file === file.name).length;
+    const badge = node.querySelector(".count");
+    badge.hidden = count === 0;
+    badge.textContent = count;
+    badge.title = `${count} open comment${count === 1 ? "" : "s"} at this size, opens in Play`;
   }
   existing.forEach((node) => node.remove());
 }
@@ -67,7 +70,11 @@ export function renderCanvas() {
   $("no-match").textContent = `No file name contains "${state.query}".`;
   $("zoom-out").disabled = state.zoom <= ZOOM_MIN;
   $("zoom-in").disabled = state.zoom >= ZOOM_MAX;
-  $("canvas").classList.toggle("commenting", state.commenting);
+  const frame = frameSize();
+  const page = pageSize();
+  const sizes = { "--frame-w": frame.w, "--frame-h": frame.h, "--page-w": page.w, "--page-h": page.h };
+  for (const [name, value] of Object.entries(sizes)) $("canvas").style.setProperty(name, `${value}px`);
+  $("canvas").style.setProperty("--frame-scale", String(frame.scale));
   $("zoom").textContent = `${Math.round(state.zoom * 100)}%`;
   $("world").style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
   renderFrames(files, openComments());
@@ -75,7 +82,7 @@ export function renderCanvas() {
     .filter((name) => byName.has(name))
     .map((name) => {
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", arrowPath(from, byName.get(name)));
+      path.setAttribute("d", arrowPath(from, byName.get(name), frame));
       path.setAttribute("marker-end", "url(#head)");
       return path;
     })));
@@ -85,7 +92,7 @@ export function renderCanvas() {
 /** Play from the top-left frame of the project, as a flow reads. */
 function play() {
   const first = shownFiles().toSorted((a, b) => a.y - b.y || a.x - b.x)[0];
-  if (first) set({ viewing: first.name });
+  if (first) set({ viewing: first.name, ...PLAY_START });
 }
 
 export function fitAll() {
@@ -93,8 +100,9 @@ export function fitAll() {
   if (files.length === 0) return;
   const left = Math.min(...files.map((f) => f.x));
   const top = Math.min(...files.map((f) => f.y));
-  const width = Math.max(...files.map((f) => f.x + FRAME_W)) - left;
-  const height = Math.max(...files.map((f) => f.y + HEAD_H + PREVIEW_H + 20)) - top;
+  const frame = frameSize();
+  const width = Math.max(...files.map((f) => f.x + frame.w)) - left;
+  const height = Math.max(...files.map((f) => f.y + HEAD_H + frame.h + 20)) - top;
   const box = $("canvas").getBoundingClientRect();
   const fit = Math.min((box.width - 80) / width, (box.height - 80) / height);
   const zoom = Math.min(1, Math.max(ZOOM_MIN, fit));
@@ -116,13 +124,6 @@ function zoomStep(factor) {
 
 function onDown(event) {
   const frame = event.target.closest(".frame");
-  if (state.commenting && event.target.classList.contains("shield")) {
-    const rect = event.target.getBoundingClientRect();
-    const scale = state.zoom * PREVIEW_SCALE; // back to the page's own pixels
-    drawing = { name: frame.dataset.name, rect, scale, start: pointOn(event, rect, scale) };
-    $("canvas").setPointerCapture(event.pointerId);
-    return;
-  }
   if (event.target.closest("button, a")) return;
   if (frame && !event.target.closest(".frame-head")) return; // previews take clicks, not drags
   const name = frame?.dataset.name;
@@ -133,10 +134,6 @@ function onDown(event) {
 }
 
 function onMove(event) {
-  if (drawing) {
-    const box = dragBox(drawing.start, event, drawing.rect, drawing.scale);
-    return set({ draft: { file: drawing.name, ...box, drawing: true } });
-  }
   if (!gesture) return;
   const scale = gesture.kind === "move" ? state.zoom : 1;
   const x = Math.round(gesture.origin.x + (event.clientX - gesture.startX) / scale);
@@ -145,14 +142,7 @@ function onMove(event) {
   set({ layout: { ...state.layout, [gesture.name]: { x, y } } });
 }
 
-function onUp(event) {
-  if (drawing) {
-    const box = dragBox(drawing.start, event, drawing.rect, drawing.scale);
-    set({ draft: { file: drawing.name, ...box } });
-    drawing = null;
-    queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
-    return;
-  }
+function onUp() {
   const done = gesture;
   gesture = null;
   $("canvas").classList.remove("grabbing");
@@ -160,10 +150,10 @@ function onUp(event) {
   post("api/layout", { name: done.name, ...state.layout[done.name] });
 }
 
-/** A frame opens in Play; with Add comment on, a drag on it marks a box instead. */
+/** A frame opens in Play. */
 function onClick(event) {
-  if (state.commenting || !event.target.classList.contains("shield")) return;
-  set({ viewing: event.target.closest(".frame").dataset.name });
+  if (!event.target.classList.contains("shield")) return;
+  set({ viewing: event.target.closest(".frame").dataset.name, ...PLAY_START });
 }
 
 function onWheel(event) {

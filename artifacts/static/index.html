@@ -18,14 +18,25 @@
   <span class="grow board-only"></span>
   <label class="search board-only"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input id="filter" type="search" placeholder="Filter by name" aria-label="Filter by name" autocomplete="off" spellcheck="false"></label>
   <span class="sep play-only"></span>
+  <div id="sizes" class="sizes" role="group" aria-label="Page size">
+    <button type="button" data-size="desktop" title="1440 × 900">Desktop</button>
+    <button type="button" data-size="tablet" title="1024 × 768, held sideways">Tablet</button>
+    <button type="button" data-size="phone" title="390 × 844">Phone</button>
+  </div>
+  <span class="sep play-only"></span>
   <div class="group">
     <button id="play" type="button" class="icon board-only" aria-label="Play" title="Play from the top-left frame"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"></path></svg></button>
-    <span class="split">
-      <button id="comment" type="button" class="icon" aria-pressed="false" aria-label="Add comment" title="Add comment: drag a box over the part to change"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg><span id="comment-count" class="badge" hidden></span></button>
+    <button id="list-button" type="button" class="icon board-only" popovertarget="comment-list" aria-label="Comments" title="Comments"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg><span id="list-count" class="badge" hidden></span></button>
+    <div id="comment-list" class="menu list" popover>
+      <p class="list-head"><span id="list-title"></span><span class="muted small">Click one to see it in Play</span></p>
+      <div id="list-items"></div>
+    </div>
+    <span class="split play-only">
+      <button id="comment" type="button" class="icon" aria-pressed="false" aria-label="Add comment" title="Add comment: drag a box over the part to change"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg><span class="label">Add comment</span><span id="comment-count" class="badge" hidden></span></button>
       <button id="comment-more" type="button" class="icon more" popovertarget="comment-menu" aria-label="Comment options" title="Comment options"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></button>
     </span>
     <div id="comment-menu" class="menu" popover role="menu">
-      <button id="toggle-panel" type="button" role="menuitem"></button>
+      <button id="toggle-all" type="button" role="menuitem"></button>
       <button id="toggle-pins" type="button" role="menuitem"></button>
     </div>
     <a id="viewer-tab" class="icon play-only" target="_blank" rel="noopener" aria-label="Open in new tab" title="Open in new tab"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></a>
@@ -60,25 +71,20 @@
         <div id="page-shield" class="page-shield" hidden></div>
         <div id="page-areas" class="areas"></div>
         <div id="page-bubbles" class="areas"></div>
+        <form id="draft" class="card bubble draft" hidden>
+          <span class="muted small">New comment</span>
+          <label for="draft-text" class="sr-only">Comment text</label>
+          <textarea id="draft-text" name="text" rows="3" maxlength="2000" required placeholder="What should change here?"></textarea>
+          <div class="row end">
+            <button id="draft-cancel" type="button" class="btn">Cancel</button>
+            <button type="submit" class="btn primary">Save</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
-  <aside id="panel" class="panel">
-    <form id="draft" class="card draft" hidden>
-      <span id="draft-target" class="muted small"></span>
-      <label for="draft-text" class="sr-only">Comment text</label>
-      <textarea id="draft-text" name="text" rows="3" maxlength="2000" required placeholder="What should change here?"></textarea>
-      <div class="row end">
-        <button id="draft-cancel" type="button" class="btn">Cancel</button>
-        <button type="submit" class="btn primary">Save</button>
-      </div>
-    </form>
-    <div id="comments"></div>
-    <p id="no-comments" class="muted">No open comments.</p>
-    <p class="muted small">Say "revisi" to Claude: it reads the open comments, changes the files, then you resolve them here.</p>
-  </aside>
 </main>
-<p id="hint" class="hint play-only"></p>
+<p id="hint" class="hint"></p>
 <div id="toasts" class="toasts" role="status"></div>
 </body>
 </html>

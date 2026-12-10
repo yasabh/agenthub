@@ -4,9 +4,11 @@
 import { bindCanvas, dragging, fitAll, renderCanvas } from "./canvas.js";
 import { bindComments, draggingBubble, renderComments } from "./comments.js";
 import { load, pausePollsWhile } from "./data.js";
-import { POLL_MS, currentProject, projects, set, setProject, state, subscribe } from "./state.js";
+import {
+  POLL_MS, SIZES, currentProject, projects, set, setProject, setSize, state, subscribe,
+} from "./state.js";
 import { $, el, svgIcon } from "./ui.js";
-import { bindViewer, placeBar, renderViewer } from "./viewer.js";
+import { bindViewer, placeBar, renderHint, renderViewer } from "./viewer.js";
 
 const CHECK = "M5 12l5 5 9-10";
 
@@ -29,7 +31,11 @@ function render() {
   $("offline").hidden = !state.offline;
   $("error").hidden = !state.error;
   $("error").textContent = state.error;
+  for (const button of $("sizes").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.size === state.size));
+  }
   renderComments();
+  renderHint();
   placeBar();
   if (viewing) return renderViewer();
   renderProjects();
@@ -59,13 +65,23 @@ function pickProject(event) {
   fitAll();
 }
 
+/** One size for the canvas and Play; the canvas re-fits its frames to the new shape. */
+function pickSize(event) {
+  const size = event.target.closest("button")?.dataset.size;
+  if (!SIZES[size] || size === state.size) return;
+  setSize(size);
+  if (!state.viewing) fitAll();
+}
+
 function bindHandlers() {
   bindCanvas();
   bindComments();
   bindViewer();
   $("project-menu").addEventListener("toggle", placeUnder($("project-button")));
   $("comment-menu").addEventListener("toggle", placeUnder($("comment-more")));
+  $("comment-list").addEventListener("toggle", placeUnder($("list-button")));
   $("project-menu").addEventListener("click", pickProject);
+  $("sizes").addEventListener("click", pickSize);
   window.addEventListener("unhandledrejection", (event) => {
     set({ error: String(event.reason?.message ?? event.reason) });
   });
@@ -76,7 +92,7 @@ function start() {
   pausePollsWhile(() => dragging() || draggingBubble());
   bindHandlers();
   render();
-  load();
+  load().then(fitAll); // the first open shows every frame
   // Polls for good: new and changed files must show without a reload.
   setInterval(load, POLL_MS);
 }

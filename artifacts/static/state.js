@@ -2,19 +2,27 @@
 
 // --- constants ---
 export const POLL_MS = 2000;
-export const FRAME_W = 300;
-export const PREVIEW_H = 190;
-export const PREVIEW_SCALE = 0.25; // a frame shows a 1200x760 page at a quarter
+/** The sizes a page is drawn at, from common screens; comments belong to one size.
+ * `preview` is the canvas frame's scale: every size stands about 180px tall, so one saved
+ * layout fits them all. Keep the names in step with SIZES in server.py. */
+export const SIZES = {
+  desktop: { w: 1440, h: 900, preview: 0.2 },
+  tablet: { w: 1024, h: 768, preview: 0.235 }, // held sideways
+  phone: { w: 390, h: 844, preview: 0.21 },
+};
 export const HEAD_H = 28; // frame name bar + gap, above the preview
 const GRID_X = 380;
 const GRID_Y = 290;
 const COLUMNS = 3;
 const PROJECT_KEY = "artifacts-project"; // the project last shown
+const SIZE_KEY = "artifacts-size"; // the page size last picked
 
 // --- state ---
 export const state = {
   files: [], layout: {}, comments: [], query: "", commenting: false, draft: null,
-  viewing: null, open: null, hideDialogs: false, resolving: [], offline: false, error: "", pan: { x: 0, y: 0 }, zoom: 1, panel: false, pins: true,
+  viewing: null, open: null, hideDialogs: false, resolving: [], offline: false, error: "",
+  pan: { x: 0, y: 0 }, zoom: 1, showAll: false, pins: true,
+  size: SIZES[saved(SIZE_KEY)] ? saved(SIZE_KEY) : "desktop",
   // ?project= in the link wins, so a link opens that project directly.
   project: new URLSearchParams(location.search).get("project") ?? saved(PROJECT_KEY) ?? "",
 };
@@ -50,7 +58,23 @@ export function setProject(project) {
   set({ project, query: "", draft: null });
 }
 
+/** Opening a page in Play: only the pins show, not drawing; a tap opens one dialog. */
+export const PLAY_START = { pins: true, hideDialogs: true, showAll: false, open: null, commenting: false };
+
+export function setSize(size) {
+  save(SIZE_KEY, size);
+  set({ size, open: null, draft: null });
+}
+
 // --- rules ---
+export const pageSize = () => SIZES[state.size];
+
+/** A canvas frame at the current size: the page's own pixels times `scale`. */
+export function frameSize() {
+  const { w, h, preview } = pageSize();
+  return { scale: preview, w: Math.round(w * preview), h: Math.round(h * preview) };
+}
+
 export const fileUrl = (file) => `files/${encodeURIComponent(file.name)}?v=${file.mtime}`;
 export const fileOf = (name) => state.files.find((f) => f.name === name);
 export const titleOf = (name) => fileOf(name)?.title ?? name;
@@ -58,10 +82,10 @@ export const titleOf = (name) => fileOf(name)?.title ?? name;
 export function ago(seconds) {
   const date = new Date(seconds * 1000);
   const minutes = Math.floor((Date.now() - date) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m ago`;
   const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  if (date.toDateString() === new Date().toDateString()) return `Today ${time}`;
+  if (date.toDateString() === new Date().toDateString()) return time;
   return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}`;
 }
 
@@ -88,10 +112,13 @@ export function shownFiles() {
     .filter((file) => file.name.toLowerCase().includes(query));
 }
 
-/** Open comments of the current project, numbered in the order they were made. */
-export function openComments() {
+/** Open comments of the current project at the current size, numbered 1, 2, 3 in the order
+ * they were made. One waiting for its Undo keeps its number meanwhile, so the others do not
+ * jump. Comments from before sizes existed were made on a desktop. */
+export function openComments(size = state.size) {
   return state.comments
-    .filter((c) => inProject(c.file))
-    .map((c, index) => ({ ...c, number: index + 1 }))
-    .filter((c) => !c.resolved && !state.resolving.includes(c.id) && fileOf(c.file));
+    .filter((c) => inProject(c.file) && !c.resolved && fileOf(c.file)
+      && (c.size ?? "desktop") === size)
+    .map((c, index) => ({ ...c, size, number: index + 1 }))
+    .filter((c) => !state.resolving.includes(c.id));
 }

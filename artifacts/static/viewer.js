@@ -1,19 +1,33 @@
-// Play: one page, full window on a desktop; links inside it move between pages;
+// Play: one page at the picked size; links inside it move between pages;
 // with Add comment on, a drag over the page marks the box a comment is about.
 import { renderBubbles, visibleComments } from "./comments.js";
-import { fileOf, fileUrl, set, state, titleOf } from "./state.js";
-import { $, PAGE_W, area, dragBox, playPage, pointOn } from "./ui.js";
+import { fileOf, fileUrl, pageSize, set, state, titleOf } from "./state.js";
+import { $, area, dragBox, playPage, pointOn } from "./ui.js";
 
 let drawing = null; // { rect, start }
 
-/** Scale the 1200px page to the window: smaller in a narrow one, never larger; centred. */
+const DEVICE_TOP = 64; // under the floating Play bar
+const DEVICE_TOP_NARROW = 12; // a narrow screen has its bar above the page
+const DEVICE_BOTTOM = 34; // above the hint
+
+/** Lay the page out at the picked size and scale it to the window: smaller when it does not
+ * fit, never larger; centred. A desktop page fills the height and scrolls inside; a tablet
+ * or phone page is drawn whole, as a device. */
 function fitPage() {
   const page = $("page");
   const inner = $("page-inner");
-  playPage.scale = Math.min(1, page.clientWidth / PAGE_W);
+  const { w, h } = pageSize();
+  const device = state.size !== "desktop";
+  const top = device ? (matchMedia("(min-width: 701px)").matches ? DEVICE_TOP : DEVICE_TOP_NARROW) : 0;
+  const room = page.clientHeight - top - DEVICE_BOTTOM;
+  playPage.scale = Math.min(1, page.clientWidth / w, device ? room / h : 1);
+  inner.classList.toggle("device", device);
   inner.style.transform = `scale(${playPage.scale})`;
-  inner.style.height = `${page.clientHeight / playPage.scale}px`;
-  inner.style.left = `${(page.clientWidth - PAGE_W * playPage.scale) / 2}px`;
+  inner.style.setProperty("--unscale", String(1 / playPage.scale)); // pins and dialogs keep their size
+  inner.style.width = `${w}px`;
+  inner.style.height = `${device ? h : page.clientHeight / playPage.scale}px`;
+  inner.style.left = `${(page.clientWidth - w * playPage.scale) / 2}px`;
+  inner.style.top = `${top}px`;
 }
 
 export function renderViewer() {
@@ -25,9 +39,6 @@ export function renderViewer() {
   if (file) fitPage();
   $("viewer-tab").hidden = !file;
   $("page-shield").hidden = !state.commenting;
-  $("hint").textContent = state.commenting
-    ? "Drag a box over the part to change. Esc goes back to the canvas"
-    : "Esc goes back to the canvas";
   // shortcut: boxes sit on the page's first screen; the page scrolling inside its frame
   // is not visible from here (blank origin). Revisit if long pages need boxes lower down.
   const draft = state.draft?.file === state.viewing ? [state.draft] : [];
@@ -69,6 +80,13 @@ function onUp(event) {
   set({ draft: { file: state.viewing, ...dragBox(drawing.start, event, drawing.rect, playPage.scale) } });
   drawing = null;
   queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
+}
+
+/** What the bottom line in Play tells you to do; empty on the canvas. */
+export function renderHint() {
+  const esc = "Esc goes back to the canvas";
+  const text = state.commenting ? `Drag a box over the part to change. ${esc}` : esc;
+  $("hint").textContent = state.viewing ? text : "";
 }
 
 function onKey(event) {
@@ -118,8 +136,8 @@ function onPinClick(event) {
 
 export function bindViewer() {
   $("page-areas").addEventListener("click", onPinClick);
-  // a resized window re-fits the page; boxes and dialogs move with it inside the layer
-  new ResizeObserver(() => { if (state.viewing) fitPage(); }).observe($("page"));
+  // a resized window re-fits the page and places the dialogs again at their new size
+  new ResizeObserver(() => { if (state.viewing) set({}); }).observe($("page"));
   $("bar").addEventListener("pointerdown", onBarDown);
   $("back").addEventListener("click", () => set({ viewing: null, draft: null }));
   const shield = $("page-shield");

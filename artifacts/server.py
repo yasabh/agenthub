@@ -6,7 +6,8 @@
                                   with play.js, so the viewer follows its links
     GET  /api/board               files (newest first, with title and links), layout, comments
     POST /api/layout              {"name", "x", "y"}: where a frame sits
-    POST /api/comments            {"file", "x", "y", "w", "h", "text"}: a comment on a box of the page
+    POST /api/comments            {"file", "size", "x", "y", "w", "h", "text"}: a comment on a box
+                                  of the page drawn at that size (desktop, tablet or phone)
     POST /api/comments/resolve    {"id"}
 
 The artifact folder is read-only here; layout and comments live in the state folder,
@@ -50,6 +51,7 @@ MAX_COMMENTS: Final = 2000
 MAX_COMMENT_CHARS: Final = 2000
 MAX_BODY_BYTES: Final = 64 * 1024
 MAX_COORD: Final = 100_000
+SIZES: Final = ("desktop", "tablet", "phone")  # the page sizes Play draws; static/state.js
 STATIC_FILES: Final = {
     "/canvas": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -149,11 +151,14 @@ def add_comment(body: dict) -> None:
         raise ValueError("bad file name")
     if not isinstance(text, str) or not text.strip() or len(text) > MAX_COMMENT_CHARS:
         raise ValueError(f"comment must be 1 to {MAX_COMMENT_CHARS} characters")
+    size = body.get("size")
+    if size not in SIZES:
+        raise ValueError(f"size must be one of {', '.join(SIZES)}")
     with state_lock:
         comments = read_state("comments.json", [])
         if len(comments) >= MAX_COMMENTS:
             raise ValueError("too many comments")
-        comments.append({"id": uuid.uuid4().hex, "file": file, "x": coord(body, "x"),
+        comments.append({"id": uuid.uuid4().hex, "file": file, "size": size, "x": coord(body, "x"),
                          "y": coord(body, "y"), "w": coord(body, "w", 1), "h": coord(body, "h", 1),
                          "text": text.strip(),
                          "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "resolved": False})

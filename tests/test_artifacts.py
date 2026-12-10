@@ -97,12 +97,15 @@ check("bool refused", post("/api/layout", {"name": "a.html", "x": True, "y": 1})
 check("out of range", post("/api/layout", {"name": "a.html", "x": 10**9, "y": 1})[0], 400)
 
 print("comments")
-BOX = {"x": 5, "y": 6, "w": 80, "h": 30}
+BOX = {"size": "phone", "x": 5, "y": 6, "w": 80, "h": 30}
 check("added", post("/api/comments", {"file": "a.html", **BOX, "text": " Fix it "})[0], 200)
 comment = board()["comments"][0]
 check("text trimmed", comment["text"], "Fix it")
 check("box kept", [comment[k] for k in "xywh"], [5, 6, 80, 30])
-check("no box size", post("/api/comments", {"file": "a.html", "x": 1, "y": 1, "text": "x"})[0], 400)
+check("size kept", comment["size"], "phone")
+check("no size", post("/api/comments", {"file": "a.html", **BOX, "size": None, "text": "x"})[0], 400)
+check("unknown size", post("/api/comments", {"file": "a.html", **BOX, "size": "tv", "text": "x"})[0], 400)
+check("no box size", post("/api/comments", {"file": "a.html", "size": "phone", "x": 1, "y": 1, "text": "x"})[0], 400)
 check("zero width", post("/api/comments", {"file": "a.html", **BOX, "w": 0, "text": "x"})[0], 400)
 check("open", comment["resolved"], False)
 check("empty text", post("/api/comments", {"file": "a.html", **BOX, "text": "  "})[0], 400)
