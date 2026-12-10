@@ -1,0 +1,35 @@
+# Two helpers, off by default: start one when a session needs it; each stops itself
+# after 30 idle minutes and stays off (restart: "no"). Ports are for this laptop only.
+#   docker --context default compose up -d --build artifacts   # or: browser
+name: agenthub
+
+services:
+  artifacts:
+    build: artifacts
+    restart: "no"
+    # .env holds HOST_UID/HOST_GID (README), so comments.json belongs to you
+    user: "${HOST_UID:?see README}:${HOST_GID:?see README}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${HOME}/sess-mockups:/data:ro
+      - ${HOME}/.local/share/sess-artifacts:/state
+    ports:
+      - "127.0.0.1:8090:8090"
+
+  browser:
+    build: browser
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 1gb
+    volumes:
+      - browser-profile:/home/node/profile
+    ports:
+      - "127.0.0.1:8931:8931"
+      - "127.0.0.1:6080:6080"
+
+volumes:
+  # logins made through noVNC; never copied or backed up
+  browser-profile:
