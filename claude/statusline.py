@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # Claude Code status line:
-# model · project:branch* (every git repo touched this session) · ctx bar · cost · duration
+# model · project[:branch] (every git repo touched this session; the branch only when it is
+# not main/master; red * = not committed, red ↑N = N commits not yet on the remote's
+# main, whether unpushed or on a branch not merged) · ctx bar · cost · duration
 import json, os, re, subprocess, sys
 
 GRAY, CYAN, YELLOW, RESET = "\033[90m", "\033[36m", "\033[33m", "\033[0m"
@@ -24,7 +26,25 @@ def git_root(path):
     return None
 
 
+def git(root, *args):
+    return subprocess.run(["git", "--no-optional-locks", "-C", root, *args],
+                          capture_output=True, text=True, timeout=1).stdout.strip()
+
+
+def not_on_main(root):
+    """Commits here that the remote's main branch does not have yet; 0 with no remote."""
+    try:
+        main_ref = git(root, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
+        for ref in filter(None, (main_ref, "origin/main", "origin/master")):
+            if git(root, "rev-parse", "-q", "--verify", ref):
+                return int(git(root, "rev-list", "--count", f"{ref}..HEAD") or 0)
+    except Exception:
+        pass
+    return 0
+
+
 def branch(root):
+    """The branch, plus a red mark while work is not on the remote yet."""
     try:
         out = subprocess.run(
             ["git", "--no-optional-locks", "-C", root, "status", "--porcelain=v1", "-b"],
@@ -36,7 +56,10 @@ def branch(root):
     head = out[0][3:].split("...")[0]
     if head.startswith("No commits yet on "):
         head = head[18:]
-    return clean(head) + ("*" if len(out) > 1 else "")
+    ahead = not_on_main(root)
+    mark = ("*" if len(out) > 1 else "") + (f" ↑{ahead}" if ahead else "")
+    shown = "" if head in ("main", "master") else ":" + YELLOW + clean(head) + RESET
+    return shown + (RED + mark + RESET if mark else "")
 
 
 def touched_paths(transcript, cwd):
@@ -87,7 +110,7 @@ def main():
         for r in roots[-4:]:
             b = branch(r)
             name = clean(os.path.basename(r))
-            items.append(GREEN + name + RESET + (":" + YELLOW + b + RESET if b else ""))
+            items.append(GREEN + name + RESET + b)
         parts.append(L("project") + (GRAY + " · " + RESET).join(items))
 
     pct = g("context_window", "used_percentage")
