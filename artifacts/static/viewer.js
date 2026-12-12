@@ -42,7 +42,8 @@ export function renderViewer() {
   if (!state.commenting || state.draft) $("page-shield").classList.remove("pass");
   $("page-inner").classList.remove("scrolling");
   // the comment being edited shows as the draft instead
-  const shown = state.pins ? visibleComments().filter((c) => c.id !== state.draft?.edit) : [];
+  const shown = state.pins ? visibleComments().filter((c) => c.id !== state.draft?.edit)
+    .map((c) => (anchors.has(c.id) ? { ...c, ...anchors.get(c.id) } : c)) : [];
   sendBoxes(shown);
   renderBubbles(shown.map(onScreen).filter(inFrame));
   if (!file) return;
@@ -54,12 +55,14 @@ export function renderViewer() {
 }
 
 let sentBoxes = ""; // what the page in the frame draws now
+// comment id -> { x, y, w, h }: where play.js found a comment's quoted text on the page now
+const anchors = new Map();
 
 /** The boxes go to play.js, which draws them on the page itself: they scroll with it. */
 function sendBoxes(shown) {
   const draft = state.draft?.file === state.viewing ? [state.draft] : [];
-  const boxes = [...shown, ...draft].map(({ id, number, x, y, w, h }) => (
-    { id, number, x, y, w, h, open: Boolean(id) && id === state.open }));
+  const boxes = [...shown, ...draft].map(({ id, number, x, y, w, h, quote }) => (
+    { id, number, x, y, w, h, quote: number ? quote : undefined, open: Boolean(id) && id === state.open }));
   const theme = getComputedStyle(document.body);
   const colors = { accent: theme.getPropertyValue("--accent"),
     wash: theme.getPropertyValue("--accent-wash"), accentText: theme.getPropertyValue("--accent-text") };
@@ -94,19 +97,29 @@ const onPage = (box) => ({
  * scrolled, and a pin clicked on it (its dialog opens; a second click closes it). */
 function onArtifactMessage(event) {
   if (event.source !== $("viewer-frame").contentWindow) return;
-  const { artifact, scrollX, scrollY, loaded, pin, overText, overPin, selected, element } = event.data ?? {};
+  const { artifact, scrollX, scrollY, loaded, pin, overText, overPin, selected, element, anchored } = event.data ?? {};
   if (Number.isFinite(scrollX) && Number.isFinite(scrollY)) Object.assign(playPage, { scrollX, scrollY });
+  if (anchored && typeof anchored === "object") return followQuotes(anchored);
   if (element) return describeDraft(element);
   if (selected) return commentOnSelection(selected);
   if (typeof overText === "boolean") return passToText(overText);
   if (typeof overPin === "boolean") return passToText(overPin); // a pin is clicked through, like text
-  if (loaded) sentBoxes = ""; // a fresh page draws nothing yet
+  if (loaded) { sentBoxes = ""; anchors.clear(); } // a fresh page draws nothing yet
   if (typeof pin === "string") return set({ open: state.open === pin ? null : pin });
   const file = fileOf(artifact);
   if (!file) return;
   if (file.name === state.viewing) return loaded ? set({}) : followScroll();
   $("viewer-frame").dataset.src = fileUrl(file); // already showing it: no reload
   set({ viewing: file.name, draft: null });
+}
+
+/** play.js found quoted text in a new spot (the page changed since the comment): the box
+ * and its dialog go there. */
+function followQuotes(anchored) {
+  for (const [id, box] of Object.entries(anchored)) {
+    if ([box?.x, box?.y, box?.w, box?.h].every(Number.isFinite)) anchors.set(id, { x: box.x, y: box.y, w: box.w, h: box.h });
+  }
+  set({});
 }
 
 const TIP_OFFSET = 14; // the cursor tip sits below and right of the pointer

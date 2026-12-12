@@ -27,7 +27,71 @@ const STYLE = `
 
 let pins = []; // [pin node, comment id] drawn now
 
-function draw({ boxes, colors, unscale }) {
+const QUOTE_PAD = 3; // viewer.js PAD_PX: a box sits this far around its text
+
+/** The page's visible text with all whitespace left out, and where each character came from:
+ * a quote is found again however the page now breaks its lines. */
+function pageText() {
+  let text = "";
+  const at = []; // [text node, offset] per character of text
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.parentElement?.closest("script, style, noscript, template")
+      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (let i = 0; i < node.length; i++) {
+      if (/\s/.test(node.data[i])) continue;
+      text += node.data[i];
+      at.push([node, i]);
+    }
+  }
+  return { text, at };
+}
+
+/** Where a comment's quote sits now, against the whole page: the match nearest its old box.
+ * Null when the text is gone, so the box stays where it was made. */
+function findQuote(quote, near, page) {
+  const needle = quote.replace(/\s+/g, "");
+  if (!needle) return null;
+  let best = null;
+  for (let from = page.text.indexOf(needle); from >= 0; from = page.text.indexOf(needle, from + 1)) {
+    const range = document.createRange();
+    const [startNode, startAt] = page.at[from];
+    const [endNode, endAt] = page.at[from + needle.length - 1];
+    range.setStart(startNode, startAt);
+    range.setEnd(endNode, endAt + 1);
+    const box = textBox(range);
+    if (!box.width || !box.height) continue; // hidden text
+    const spot = { x: box.left + scrollX - QUOTE_PAD, y: box.top + scrollY - QUOTE_PAD,
+      w: box.width + 2 * QUOTE_PAD, h: box.height + 2 * QUOTE_PAD };
+    const off = Math.abs(spot.y - near.y) + Math.abs(spot.x - near.x);
+    if (!best || off < best.off) best = { ...spot, off };
+  }
+  if (!best) return null;
+  const { x, y, w, h } = best;
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+
+/** Boxes on quoted text follow that text when the page changed since; the viewer hears
+ * where, so its dialogs follow too. */
+function anchor(boxes) {
+  const quoted = boxes.filter((box) => box.number && box.quote);
+  if (!quoted.length) return boxes;
+  const page = pageText();
+  const moved = {};
+  const result = boxes.map((box) => {
+    if (!box.number || !box.quote) return box;
+    const spot = findQuote(box.quote, box, page);
+    if (!spot || ["x", "y", "w", "h"].every((k) => Math.abs(spot[k] - box[k]) <= 1)) return box;
+    moved[box.id] = spot;
+    return { ...box, ...spot };
+  });
+  if (Object.keys(moved).length) report({ anchored: moved });
+  return result;
+}
+
+function draw({ boxes: sent, colors, unscale }) {
+  const boxes = anchor(sent);
   host.style.setProperty("--accent", colors.accent);
   host.style.setProperty("--wash", colors.wash);
   host.style.setProperty("--accent-text", colors.accentText);
@@ -116,7 +180,38 @@ function selected() {
   const selection = getSelection();
   const quote = selection.toString().trim();
   if (selection.isCollapsed || !quote) return null;
-  return { box: selection.getRangeAt(0).getBoundingClientRect(), quote };
+  return { box: textBox(selection.getRangeAt(0)), quote };
+}
+
+/** The box of the selected text itself: spaces and line ends at either end left out, like
+ * the quote, so the box does not reach into the gap before or the next line. */
+function textBox(range) {
+  const trimmed = range.cloneRange();
+  const texts = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  const inRange = [];
+  for (let node = texts.currentNode; node; node = texts.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE && range.intersectsNode(node)) inRange.push(node);
+  }
+  const startOf = (node) => (node === range.startContainer ? range.startOffset : 0);
+  const endOf = (node) => (node === range.endContainer ? range.endOffset : node.length);
+  outer: for (const node of inRange) {
+    for (let i = startOf(node); i < endOf(node); i++) {
+      if (/\S/.test(node.data[i])) { trimmed.setStart(node, i); break outer; }
+    }
+  }
+  outer2: for (const node of inRange.reverse()) {
+    for (let i = endOf(node); i > startOf(node); i--) {
+      if (/\S/.test(node.data[i - 1])) { trimmed.setEnd(node, i); break outer2; }
+    }
+  }
+  // the union of the lines' own boxes; empty ones (a bare line end) do not count
+  const rects = [...trimmed.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+  if (!rects.length) return range.getBoundingClientRect();
+  const left = Math.min(...rects.map((r) => r.left));
+  const top = Math.min(...rects.map((r) => r.top));
+  const right = Math.max(...rects.map((r) => r.right));
+  const bottom = Math.max(...rects.map((r) => r.bottom));
+  return { left, top, width: right - left, height: bottom - top };
 }
 
 const MAX_HTML = 4000; // server.py MAX_HTML_CHARS
