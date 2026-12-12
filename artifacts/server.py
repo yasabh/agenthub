@@ -33,6 +33,7 @@ import logging
 import os
 import pathlib
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -163,6 +164,12 @@ def coord(body: dict, key: str, low: int = -MAX_COORD) -> int:
     return value
 
 
+def code_version() -> float:
+    """Newest change to the canvas code: open tabs reload when it moves."""
+    paths = [pathlib.Path(__file__), *STATIC_DIR.iterdir()]
+    return max(p.stat().st_mtime for p in paths if p.is_file())
+
+
 def board(project: str = "") -> dict:
     if PROJECT_RE.fullmatch(project):
         seen[project] = time.time()
@@ -170,7 +177,7 @@ def board(project: str = "") -> dict:
         return {"files": list_files(), "layout": read_state("layout.json", {}),
                 "comments": read_state("comments.json", []),
                 # project -> {"id", "at"}: Claude changed its mockups (canvas_mcp.py writes it)
-                "notices": read_state("notices.json", {})}
+                "notices": read_state("notices.json", {}), "code": code_version()}
 
 
 def canvas_open(project: str) -> bool:
@@ -393,10 +400,29 @@ def stop_when_idle(server: http.server.ThreadingHTTPServer) -> None:
     server.shutdown()
 
 
+CODE_CHECK_S: Final = 1
+
+
+def watch_code() -> None:
+    """server.py changed (mounted from the repo): start again on the new code."""
+    me = pathlib.Path(__file__)
+    start = me.stat().st_mtime
+    while True:
+        time.sleep(CODE_CHECK_S)
+        try:
+            changed = me.stat().st_mtime != start
+        except OSError:  # mid-save
+            continue
+        if changed:
+            log.info("artifacts code changed, restarting")
+            os.execv(sys.executable, [sys.executable, str(me)])
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)  # noqa: S104 (in a container)
     threading.Thread(target=stop_when_idle, args=(server,), daemon=True).start()
+    threading.Thread(target=watch_code, daemon=True).start()
     log.info("artifacts ready port=%s dir=%s", PORT, ARTIFACTS_DIR)
     server.serve_forever()
 

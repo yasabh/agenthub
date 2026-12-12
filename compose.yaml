@@ -15,6 +15,10 @@ services:
     volumes:
       - ${HOME}/sess-mockups:/data:ro
       - ${HOME}/.local/share/sess-artifacts:/state
+      # the code itself, so an edit shows without a rebuild: the server restarts itself and
+      # open tabs reload (server.py watch_code)
+      - ./artifacts/server.py:/app/server.py:ro
+      - ./artifacts/static:/app/static:ro
     ports:
       - "127.0.0.1:8090:8090"
 
