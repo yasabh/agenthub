@@ -88,8 +88,24 @@ addEventListener("mousemove", (event) => {
   offerText(false); // left the text, and no selection is being dragged: drawing again
   report({ overText: false });
 });
+/** The box around what was just selected (text, or inside a field), in frame pixels. */
+function selectedBox() {
+  const field = document.activeElement;
+  if (field?.matches?.(FIELD) && field.selectionStart !== field.selectionEnd) return field.getBoundingClientRect();
+  const selection = getSelection();
+  if (selection.isCollapsed || !selection.toString().trim()) return null;
+  return selection.getRangeAt(0).getBoundingClientRect();
+}
+
 addEventListener("mouseup", (event) => {
-  if (onTextNow && !onText(event.clientX, event.clientY)) { offerText(false); report({ overText: false }); }
+  if (!onTextNow) return;
+  const box = selectedBox();
+  if (box) { // a selection made while commenting starts a comment on it
+    offerText(false);
+    report({ overText: false, selected: { x: box.left, y: box.top, w: box.width, h: box.height } });
+    return;
+  }
+  if (!onText(event.clientX, event.clientY)) { offerText(false); report({ overText: false }); }
 });
 document.documentElement.addEventListener("mouseleave", () => {
   if (onTextNow) { offerText(false); report({ overText: false }); }

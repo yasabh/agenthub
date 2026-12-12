@@ -94,8 +94,9 @@ const onPage = (box) => ({
  * scrolled, and a pin clicked on it (its dialog opens; a second click closes it). */
 function onArtifactMessage(event) {
   if (event.source !== $("viewer-frame").contentWindow) return;
-  const { artifact, scrollX, scrollY, loaded, pin, overText } = event.data ?? {};
+  const { artifact, scrollX, scrollY, loaded, pin, overText, selected } = event.data ?? {};
   if (Number.isFinite(scrollX) && Number.isFinite(scrollY)) Object.assign(playPage, { scrollX, scrollY });
+  if (selected) return commentOnSelection(selected);
   if (typeof overText === "boolean") return passToText(overText);
   if (loaded) sentBoxes = ""; // a fresh page draws nothing yet
   if (typeof pin === "string") return set({ open: state.open === pin ? null : pin });
@@ -128,6 +129,17 @@ function passToText(on) {
   const pass = on && state.commenting && !drawing && !state.draft;
   $("page-shield").classList.toggle("pass", pass);
   if (pass) $("cursor-tip").hidden = true;
+}
+
+const PAD_PX = 3; // the comment box sits just around the selected text
+
+/** Text selected while commenting: a new comment on the box around it. */
+function commentOnSelection(box) {
+  passToText(false);
+  if (!state.commenting || state.draft || ![box.x, box.y, box.w, box.h].every(Number.isFinite)) return;
+  const area = { x: box.x - PAD_PX, y: box.y - PAD_PX, w: box.w + 2 * PAD_PX, h: box.h + 2 * PAD_PX };
+  set({ draft: { file: state.viewing, ...onPage(area), w: Math.round(area.w), h: Math.round(area.h) } });
+  queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
 }
 
 /** While drawing is on, ask play.js whether the pointer is over text (it answers overText). */
