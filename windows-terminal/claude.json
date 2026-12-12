@@ -4,7 +4,12 @@
       "name": "Claude Code",
       "icon": "✴️",
       "commandline": "wsl.exe --cd ~ -- bash -lic claude",
-      "font": { "face": "Cascadia Code", "size": 10 }
+      "font": {
+        "face": "Cascadia Code",
+        "size": 10
+      },
+      "opacity": 80,
+      "useAcrylic": true
     }
   ]
 }
