@@ -2,7 +2,7 @@
 // with Add comment on, a drag over the page marks the box a comment is about.
 import { renderBubbles, visibleComments } from "./comments.js";
 import { fileOf, fileUrl, pageSize, set, state, titleOf } from "./state.js";
-import { $, area, dragBox, playPage, pointOn } from "./ui.js";
+import { $, dragBox, onScreen, playPage, pointOn } from "./ui.js";
 
 let drawing = null; // { rect, start }
 
@@ -39,26 +39,67 @@ export function renderViewer() {
   if (file) fitPage();
   $("viewer-tab").hidden = !file;
   $("page-shield").hidden = !state.commenting;
-  // shortcut: boxes sit on the page's first screen; the page scrolling inside its frame
-  // is not visible from here (blank origin). Revisit if long pages need boxes lower down.
-  const draft = state.draft?.file === state.viewing ? [state.draft] : [];
-  const shown = state.pins ? visibleComments() : [];
-  const areas = [...shown, ...draft].map((c) => area(c, 1));
-  for (const node of areas) node.classList.toggle("open", node.dataset.id === state.open);
-  $("page-areas").replaceChildren(...areas);
-  renderBubbles(shown);
+  $("page-inner").classList.remove("scrolling");
+  // the comment being edited shows as the draft instead
+  const shown = state.pins ? visibleComments().filter((c) => c.id !== state.draft?.edit) : [];
+  sendBoxes(shown);
+  renderBubbles(shown.map(onScreen).filter(inFrame));
   if (!file) return;
   $("viewer-tab").href = fileUrl(file);
   if ($("viewer-frame").dataset.src !== fileUrl(file)) {
+    Object.assign(playPage, { scrollX: 0, scrollY: 0 }); // until the new page reports
     $("viewer-frame").src = $("viewer-frame").dataset.src = fileUrl(file);
   }
 }
 
-/** play.js in the viewed artifact names the page a click inside it opened. */
+let sentBoxes = ""; // what the page in the frame draws now
+
+/** The boxes go to play.js, which draws them on the page itself: they scroll with it. */
+function sendBoxes(shown) {
+  const draft = state.draft?.file === state.viewing ? [state.draft] : [];
+  const boxes = [...shown, ...draft].map(({ id, number, x, y, w, h }) => (
+    { id, number, x, y, w, h, open: Boolean(id) && id === state.open }));
+  const theme = getComputedStyle(document.body);
+  const colors = { accent: theme.getPropertyValue("--accent"),
+    wash: theme.getPropertyValue("--accent-wash"), accentText: theme.getPropertyValue("--accent-text") };
+  const message = { boxes, colors, unscale: 1 / playPage.scale };
+  const key = JSON.stringify(message);
+  if (key === sentBoxes) return;
+  sentBoxes = key;
+  $("viewer-frame").contentWindow.postMessage(message, "*");
+}
+
+/** A dialog whose box scrolled fully out of the frame is not shown. */
+const inFrame = (comment) => comment.y + comment.h > 0 && comment.y < $("page-inner").offsetHeight;
+
+let settle = 0;
+const SETTLE_MS = 150; // after the last scroll, the dialogs come back at their new spots
+
+/** The boxes scroll with the page; the dialogs, outside it, would trail behind, so they
+ * hide while it scrolls. */
+function followScroll() {
+  $("page-inner").classList.add("scrolling");
+  clearTimeout(settle);
+  settle = setTimeout(() => set({}), SETTLE_MS);
+}
+
+/** A box drawn on the frame, stored against the whole page. Scroll can be a fraction (display
+ * scaling on Windows); the server takes whole pixels. */
+const onPage = (box) => ({
+  ...box, x: Math.round(box.x + playPage.scrollX), y: Math.round(box.y + playPage.scrollY),
+});
+
+/** play.js in the viewed artifact names the page a click inside it opened, how far it is
+ * scrolled, and a pin clicked on it (its dialog opens; a second click closes it). */
 function onArtifactMessage(event) {
   if (event.source !== $("viewer-frame").contentWindow) return;
-  const file = fileOf(event.data?.artifact);
-  if (!file || file.name === state.viewing) return;
+  const { artifact, scrollX, scrollY, loaded, pin } = event.data ?? {};
+  if (Number.isFinite(scrollX) && Number.isFinite(scrollY)) Object.assign(playPage, { scrollX, scrollY });
+  if (loaded) sentBoxes = ""; // a fresh page draws nothing yet
+  if (typeof pin === "string") return set({ open: state.open === pin ? null : pin });
+  const file = fileOf(artifact);
+  if (!file) return;
+  if (file.name === state.viewing) return loaded ? set({}) : followScroll();
   $("viewer-frame").dataset.src = fileUrl(file); // already showing it: no reload
   set({ viewing: file.name, draft: null });
 }
@@ -73,6 +114,13 @@ function moveTip(event) {
   tip.style.top = `${event.clientY + TIP_OFFSET}px`;
 }
 
+/** While drawing is on, the layer over the page catches the wheel: play.js scrolls it. */
+function onShieldWheel(event) {
+  event.preventDefault();
+  const by = { x: event.deltaX / playPage.scale, y: event.deltaY / playPage.scale };
+  $("viewer-frame").contentWindow.postMessage({ scrollBy: by }, "*");
+}
+
 function onDown(event) {
   $("cursor-tip").hidden = true;
   const rect = event.target.getBoundingClientRect();
@@ -82,13 +130,14 @@ function onDown(event) {
 
 function onMove(event) {
   if (!drawing) return;
-  const box = dragBox(drawing.start, event, drawing.rect, playPage.scale);
+  const box = onPage(dragBox(drawing.start, event, drawing.rect, playPage.scale));
   set({ draft: { file: state.viewing, ...box, drawing: true } });
 }
 
 function onUp(event) {
   if (!drawing) return;
-  set({ draft: { file: state.viewing, ...dragBox(drawing.start, event, drawing.rect, playPage.scale) } });
+  const box = onPage(dragBox(drawing.start, event, drawing.rect, playPage.scale));
+  set({ draft: { file: state.viewing, ...box } });
   drawing = null;
   queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
 }
@@ -140,14 +189,7 @@ function onBarDown(event) {
   bar.addEventListener("pointerup", stop);
 }
 
-/** A pin opens its comment's dialog; a second click closes it. */
-function onPinClick(event) {
-  const id = event.target.closest(".pin") && event.target.closest(".area")?.dataset.id;
-  if (id) set({ open: state.open === id ? null : id });
-}
-
 export function bindViewer() {
-  $("page-areas").addEventListener("click", onPinClick);
   // a resized window re-fits the page and places the dialogs again at their new size
   new ResizeObserver(() => { if (state.viewing) set({}); }).observe($("page"));
   $("bar").addEventListener("pointerdown", onBarDown);
@@ -158,6 +200,7 @@ export function bindViewer() {
   shield.addEventListener("pointermove", moveTip);
   shield.addEventListener("pointerleave", () => { $("cursor-tip").hidden = true; });
   shield.addEventListener("pointerup", onUp);
+  shield.addEventListener("wheel", onShieldWheel, { passive: false });
   document.addEventListener("keydown", onKey);
   window.addEventListener("message", onArtifactMessage);
 }

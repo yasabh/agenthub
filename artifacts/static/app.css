@@ -143,6 +143,8 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 .list[hidden] { display: none; }
 .list-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 6px; margin: 0; font-weight: 600; }
 .list-head .small { font-weight: 400; }
+#review-filter { align-self: flex-start; margin-top: 4px; }
+.bubble .row.end { flex-wrap: wrap; }
 .list .item .small { flex: none; white-space: nowrap; }
 .list .item { display: flex; justify-content: flex-start; align-items: flex-start; gap: 8px; width: 100%;
   padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit;
@@ -152,6 +154,8 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 .list .item + .item { margin-top: 2px; }
 .item-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .item .name { font-weight: 500; }
+.revised { display: flex; gap: 6px; align-items: baseline; margin: 0; color: var(--text); }
+.tag.revised-tag { background: var(--accent-wash); color: var(--accent); }
 .item-text { color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow-wrap: anywhere; }
 .tag { flex: none; padding: 0 6px; border-radius: 4px; background: var(--field); color: var(--muted); font-size: 0.6875rem;
@@ -173,9 +177,9 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 .bubble { position: absolute; z-index: 3; width: 250px; gap: 6px; padding: 10px; border-color: var(--line);
   border-radius: 10px; background: var(--menu); box-shadow: var(--shadow); }
 .bubble.draft { border-color: var(--accent); z-index: 999; } /* the comment being written is always on top */
-.page .area .pin, .bubble { pointer-events: auto; }
-.page .area .pin { cursor: pointer; transform: scale(var(--unscale, 1)); transform-origin: bottom left; }
+.bubble { pointer-events: auto; }
 .page-inner .bubble { transform: scale(var(--unscale, 1)); transform-origin: 0 0; }
+.page-inner.scrolling .bubble { visibility: hidden; } /* back once the page stops */
 #page-bubbles .bubble { cursor: grab; user-select: none; touch-action: none; } /* drag aside when they pile up */
 /* Resolve waits a few seconds with an Undo, above the Play hint */
 /* several resolves stack upwards, the newest at the bottom */
@@ -189,18 +193,12 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 .toast-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--accent);
   transform-origin: left; animation: undo-time 5s linear forwards; }
 @keyframes undo-time { to { transform: scaleX(0); } }
-.page .area.open { box-shadow: 0 0 0 3px var(--accent-wash); }
 .pin { width: 20px; height: 20px; flex: none; border-radius: 10px 10px 10px 2px; background: var(--accent);
   color: var(--accent-text); font-size: 0.6875rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .card .row .small { flex: none; white-space: nowrap; }
 
-/* a comment's box on a page; the pin sits on its top-left corner */
-.areas { position: absolute; inset: 0; pointer-events: none; }
-.area { position: absolute; border: 2px solid var(--accent); border-radius: 6px; }
-.area.open, .area.new { background: var(--accent-wash); } /* tinted only while it is talked about */
-.area.new { border-style: dashed; }
-.area .pin { position: absolute; left: -10px; top: -22px; }
+.areas { position: absolute; inset: 0; pointer-events: none; } /* dialogs over the page */
 
 /* frames on the canvas: the page at the picked size, scaled down (sizes set by renderCanvas) */
 .frame { position: absolute; width: var(--frame-w); display: flex; flex-direction: column; gap: 6px; }

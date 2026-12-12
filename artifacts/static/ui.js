@@ -7,8 +7,14 @@ export const $ = (id) => document.getElementById(id);
 
 /** Play lays a page out at the picked size and scales it to the window, so a comment box
  * stays on the same content whatever the window size. Coordinates inside #page-inner are
- * page pixels; `scale` turns screen pixels into them. */
-export const playPage = { scale: 1 };
+ * page pixels; `scale` turns screen pixels into them. Comments are stored against the
+ * page's whole length; `scrollX`/`scrollY` is how far the page in the frame is scrolled. */
+export const playPage = { scale: 1, scrollX: 0, scrollY: 0 };
+
+/** A comment moved by how far the page is scrolled: where its box is in the frame now. */
+export const onScreen = (comment) => ({
+  ...comment, x: comment.x - playPage.scrollX, y: comment.y - playPage.scrollY,
+});
 
 export function el(tag, props = {}, children = []) {
   const node = Object.assign(document.createElement(tag), props);
@@ -24,18 +30,6 @@ export function svgIcon(pathData) {
   path.setAttribute("d", pathData);
   svg.append(path);
   return svg;
-}
-
-/** A comment's box on a page shown at `scale`, numbered on its corner; a draft is dashed. */
-export function area(comment, scale) {
-  const node = el("div", { className: comment.number ? "area" : "area new" });
-  node.style.left = `${comment.x * scale}px`;
-  node.style.top = `${comment.y * scale}px`;
-  node.style.width = `${comment.w * scale}px`;
-  node.style.height = `${comment.h * scale}px`;
-  if (comment.number) node.append(el("span", { className: "pin", textContent: comment.number }));
-  if (comment.id) node.dataset.id = comment.id;
-  return node;
 }
 
 /** Where the pointer is on a page shown at `scale` inside `rect`, in the page's own pixels. */

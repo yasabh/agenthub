@@ -9,9 +9,12 @@
     POST /api/comments            {"file", "size", "x", "y", "w", "h", "text"}: a comment on a box
                                   of the page drawn at that size (desktop, tablet or phone)
     POST /api/comments/resolve    {"id"}
+    POST /api/comments/not-yet    {"id"}: takes back the "revised" mark Claude set
+    POST /api/comments/edit       {"id", "text"}: new text, a new request: the mark goes too
 
 The artifact folder is read-only here; layout and comments live in the state folder,
-where Claude reads the open comments. Exits after IDLE_MINUTES without a request.
+where Claude reads the open comments and marks the ones it revised
+("revised": {"note", "at"}). Exits after IDLE_MINUTES without a request.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+from collections.abc import Callable
 from typing import Final
 
 log = logging.getLogger("artifacts")
@@ -144,13 +148,18 @@ def save_layout(body: dict) -> None:
         write_state("layout.json", layout)
 
 
-def add_comment(body: dict) -> None:
-    file = body.get("file")
+def comment_text(body: dict) -> str:
     text = body.get("text")
-    if not isinstance(file, str) or not NAME_RE.fullmatch(file):
-        raise ValueError("bad file name")
     if not isinstance(text, str) or not text.strip() or len(text) > MAX_COMMENT_CHARS:
         raise ValueError(f"comment must be 1 to {MAX_COMMENT_CHARS} characters")
+    return text.strip()
+
+
+def add_comment(body: dict) -> None:
+    file = body.get("file")
+    text = comment_text(body)
+    if not isinstance(file, str) or not NAME_RE.fullmatch(file):
+        raise ValueError("bad file name")
     size = body.get("size")
     if size not in SIZES:
         raise ValueError(f"size must be one of {', '.join(SIZES)}")
@@ -160,26 +169,47 @@ def add_comment(body: dict) -> None:
             raise ValueError("too many comments")
         comments.append({"id": uuid.uuid4().hex, "file": file, "size": size, "x": coord(body, "x"),
                          "y": coord(body, "y"), "w": coord(body, "w", 1), "h": coord(body, "h", 1),
-                         "text": text.strip(),
+                         "text": text,
                          "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "resolved": False})
         write_state("comments.json", comments)
 
 
-def resolve_comment(body: dict) -> None:
+def change_comment(body: dict, change: Callable[[dict], None]) -> None:
     comment_id = body.get("id")
     with state_lock:
         comments = read_state("comments.json", [])
         match = [c for c in comments if c["id"] == comment_id]
         if not match:
             raise ValueError("no such comment")
-        match[0]["resolved"] = True
+        change(match[0])
         write_state("comments.json", comments)
+
+
+def resolve_comment(body: dict) -> None:
+    change_comment(body, lambda comment: comment.update(resolved=True))
+
+
+def edit_comment(body: dict) -> None:
+    text = comment_text(body)
+
+    def change(comment: dict) -> None:
+        comment["text"] = text
+        comment.pop("revised", None)
+
+    change_comment(body, change)
+
+
+def not_yet_comment(body: dict) -> None:
+    """Claude's revision did not do it: the comment is open again for the next round."""
+    change_comment(body, lambda comment: comment.pop("revised", None))
 
 
 POST_ROUTES: Final = {
     "/api/layout": save_layout,
     "/api/comments": add_comment,
     "/api/comments/resolve": resolve_comment,
+    "/api/comments/not-yet": not_yet_comment,
+    "/api/comments/edit": edit_comment,
 }
 
 

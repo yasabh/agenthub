@@ -60,7 +60,8 @@
     <p id="no-match" class="note" hidden></p>
   </div>
   <aside id="comment-list" class="list board-only" hidden>
-    <p class="list-head"><span id="list-title"></span><span class="muted small">Click one to see it in Play</span></p>
+    <p class="list-head"><span id="list-title"></span><span class="muted small">Click one to see it in Play</span>
+      <button id="review-filter" type="button" class="btn small" aria-pressed="false" hidden></button></p>
     <div id="list-items"></div>
   </aside>
   <div class="stage play-only">
@@ -69,10 +70,9 @@
       <div id="page-inner" class="page-inner">
         <iframe id="viewer-frame" title="Artifact"></iframe>
         <div id="page-shield" class="page-shield" hidden></div>
-        <div id="page-areas" class="areas"></div>
         <div id="page-bubbles" class="areas"></div>
         <form id="draft" class="card bubble draft" hidden>
-          <span class="muted small">New comment</span>
+          <span id="draft-label" class="muted small">New comment</span>
           <label for="draft-text" class="sr-only">Comment text</label>
           <textarea id="draft-text" name="text" rows="3" maxlength="2000" required placeholder="What should change here?"></textarea>
           <div class="row end">

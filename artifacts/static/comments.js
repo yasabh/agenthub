@@ -4,7 +4,7 @@ import { post } from "./data.js";
 import {
   PLAY_START, ago, openComments, set, setListOpen, setSize, state, titleOf,
 } from "./state.js";
-import { $, el, playPage } from "./ui.js";
+import { $, el, onScreen, playPage } from "./ui.js";
 
 /** The open comments of the page on screen, at the current size. */
 export const visibleComments = () => openComments().filter((c) => c.file === state.viewing);
@@ -23,9 +23,25 @@ export function renderComments() {
   $("comment").setAttribute("aria-label", `Add comment, ${comments.length} open`);
   $("toggle-pins").textContent = state.pins ? "Hide comment pins" : "Show comment pins";
   if (!state.viewing) renderCommentList();
+  const editing = Boolean(state.draft?.edit);
+  $("draft-label").textContent = editing ? "Edit comment" : "New comment";
+  if (wasEditing && !editing) $("draft-text").value = ""; // the old text is not a new comment's
+  wasEditing = editing;
   // the form shows once the pointer is released, not while the box is still being drawn
   $("draft").hidden = !state.draft || Boolean(state.draft.drawing);
-  if (state.viewing && state.draft && !$("draft").hidden) placeBubble($("draft"), state.draft);
+  if (state.viewing && state.draft && !$("draft").hidden) placeBubble($("draft"), onScreen(state.draft));
+}
+
+let wasEditing = false; // the draft form held a comment being edited
+
+/** Edit uses the draft form on the comment's own box, filled with its text. */
+function startEdit(id) {
+  const comment = openComments().find((c) => c.id === id);
+  if (!comment) return;
+  const { file, x, y, w, h } = comment;
+  $("draft-text").value = comment.text;
+  set({ draft: { file, x, y, w, h, edit: id }, open: null });
+  queueMicrotask(() => $("draft-text").focus());
 }
 
 const SIZE_NAMES = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
@@ -35,6 +51,12 @@ let listKey = ""; // what the comment list shows now
 /** The canvas list: every open comment of the project, all sizes, to read and jump to. */
 function renderCommentList() {
   const all = openComments(null);
+  const toReview = all.filter((c) => c.revised);
+  const reviewing = state.reviewOnly && toReview.length > 0;
+  $("review-filter").hidden = toReview.length === 0;
+  $("review-filter").textContent = `To review (${toReview.length})`;
+  $("review-filter").setAttribute("aria-pressed", String(reviewing));
+  const listed = reviewing ? toReview : all;
   $("list-count").textContent = all.length;
   $("list-count").hidden = all.length === 0;
   $("list-button").setAttribute("aria-label", `Comments, ${all.length} open`);
@@ -43,11 +65,11 @@ function renderCommentList() {
   $("list-title").textContent = all.length
     ? `${all.length} open comment${all.length === 1 ? "" : "s"}` : "No open comments";
   // rebuilt only when something in it changes: a rebuild every poll drops the hover
-  const key = JSON.stringify(all.map((c) => [c.id, c.number, c.file, c.size, c.text, titleOf(c.file),
-    ago(Date.parse(c.created) / 1000)]));
+  const key = JSON.stringify(listed.map((c) => [c.id, c.number, c.file, c.size, c.text, c.revised,
+    titleOf(c.file), ago(Date.parse(c.created) / 1000)]));
   if (key === listKey) return;
   listKey = key;
-  $("list-items").replaceChildren(...all.map((c) => {
+  $("list-items").replaceChildren(...listed.map((c) => {
     const item = el("button", { type: "button", className: "item" }, [
       el("span", { className: "pin", textContent: c.number }),
       el("span", { className: "item-body" }, [
@@ -58,6 +80,7 @@ function renderCommentList() {
           el("span", { className: "muted small", textContent: ago(Date.parse(c.created) / 1000) }),
         ]),
         el("span", { className: "item-text", textContent: c.text }),
+        ...(c.revised ? [revisedNote(c)] : []),
       ]),
     ]);
     Object.assign(item.dataset, { id: c.id, file: c.file, size: c.size });
@@ -65,18 +88,30 @@ function renderCommentList() {
   }));
 }
 
-/** A comment from the list opens in Play on its page, at its size, with its dialog open. */
+/** A comment opens in Play on its page, at its size, with its dialog open. */
+function openInPlay({ id, file, size }) {
+  if (size !== state.size) setSize(size);
+  set({ viewing: file, ...PLAY_START, open: id });
+}
+
 function onListClick(event) {
   const item = event.target.closest(".item");
-  if (!item) return;
-  if (item.dataset.size !== state.size) setSize(item.dataset.size);
-  set({ viewing: item.dataset.file, ...PLAY_START, open: item.dataset.id });
+  if (item) openInPlay(item.dataset);
+}
+
+/** Next: the revised comment after this one, on any page or size; after the last, the first. */
+function openNextRevised(id) {
+  const revised = openComments(null).filter((c) => c.revised);
+  const index = revised.findIndex((c) => c.id === id);
+  openInPlay(revised[(index + 1) % revised.length]);
 }
 
 async function saveDraft(event) {
   event.preventDefault();
-  const { file, x, y, w, h } = state.draft;
-  await post("/api/comments", { file, size: state.size, x, y, w, h, text: $("draft-text").value });
+  const { file, x, y, w, h, edit } = state.draft;
+  const text = $("draft-text").value;
+  if (edit) await post("/api/comments/edit", { id: edit, text });
+  else await post("/api/comments", { file, size: state.size, x, y, w, h, text });
   $("draft-text").value = "";
   set({ draft: null });
 }
@@ -163,7 +198,7 @@ export function renderBubbles(comments) {
 
 // A dialog dragged aside stays there and a tapped one stays on top, for this visit only.
 const BUBBLE_Z = 3;
-const moved = new Map(); // comment id -> { left, top }
+const moved = new Map(); // comment id -> { left, top }, top against the whole page
 let raised = []; // comment ids, the last one on top
 let bubbleDrag = null; // { node, startX, startY, left, top }
 export const draggingBubble = () => bubbleDrag !== null;
@@ -187,10 +222,11 @@ const sizeOf = (node) => ({
 function movedSpot(node) {
   const spot = moved.get(node.dataset.id);
   if (!spot) return null;
+  const top = spot.top - playPage.scrollY; // it scrolls with the page, like its box
   node.style.left = `${spot.left}px`;
-  node.style.top = `${spot.top}px`;
+  node.style.top = `${top}px`;
   const { width, height } = sizeOf(node);
-  return { ...spot, right: spot.left + width, bottom: spot.top + height };
+  return { left: spot.left, top, right: spot.left + width, bottom: top + height };
 }
 
 function onBubbleDown(event) {
@@ -212,14 +248,42 @@ function onBubbleMove(event) {
   const spot = {
     left: Math.max(across().min, Math.min(left + (event.clientX - startX) / scale, across().max - width)),
     top: Math.max(0, Math.min(top + (event.clientY - startY) / scale,
-      $("page-inner").offsetHeight - height)),
+      $("page-inner").offsetHeight - height)) + playPage.scrollY,
   };
   moved.set(node.dataset.id, spot);
   movedSpot(node);
 }
 
+/** Claude marked it done: its note, to check before Resolve or send back with Not yet. */
+const revisedNote = (comment) => el("p", { className: "revised small" }, [
+  el("span", { className: "tag revised-tag", textContent: "Revised" }), comment.revised.note ?? "",
+]);
+
+function editButton(id) {
+  const button = el("button", { type: "button", className: "btn small", textContent: "Edit" });
+  button.dataset.edit = id;
+  return button;
+}
+
+function nextButton(id) {
+  const button = el("button", { type: "button", className: "btn small", textContent: "Next" });
+  button.dataset.next = id;
+  return button;
+}
+
+function notYetButton(id) {
+  const button = el("button", { type: "button", className: "btn small", textContent: "Not yet" });
+  button.dataset.notYet = id;
+  return button;
+}
+
+const reviewCount = () => openComments(null).filter((c) => c.revised).length;
+
 function bubbleFor(comment) {
   const close = el("button", { type: "button", className: "btn small close", textContent: "Close" });
+  const revised = Boolean(comment.revised);
+  const review = revised ? [notYetButton(comment.id)] : [];
+  const next = revised && reviewCount() > 1 ? [nextButton(comment.id)] : [];
   const node = el("div", { className: "card bubble" }, [
     el("div", { className: "row" }, [
       el("span", { className: "pin", textContent: comment.number }),
@@ -227,7 +291,9 @@ function bubbleFor(comment) {
       el("span", { className: "muted small", textContent: ago(Date.parse(comment.created) / 1000) }),
     ]),
     el("p", { className: "text", textContent: comment.text }),
-    el("div", { className: "row end" }, [close, resolveButton(comment.id)]),
+    ...(revised ? [revisedNote(comment)] : []),
+    el("div", { className: "row end" },
+      [close, editButton(comment.id), ...review, resolveButton(comment.id), ...next]),
   ]);
   node.dataset.id = comment.id;
   return node;
@@ -241,11 +307,15 @@ function placeBubble(node, comment, taken = []) {
   const { width, height } = sizeOf(node);
   const room = across();
   const gap = BUBBLE_GAP / playPage.scale;
-  const floor = $("page-inner").offsetHeight - HINT_ROOM / playPage.scale;
   const pinTop = comment.y - PIN_ROOM / playPage.scale;
-  // the floating Play bar may cover the page's top; a dialog above the box stays below it
-  const barBottom = $("bar").getBoundingClientRect().bottom - $("page-inner").getBoundingClientRect().top;
-  const ceiling = Math.max(0, barBottom + BUBBLE_GAP) / playPage.scale;
+  // the floating Play bar covers part of the page, at the top unless dragged lower:
+  // a dialog stays below it when it sits in the top half, else above it
+  const bar = $("bar").getBoundingClientRect();
+  const pageTop = $("page-inner").getBoundingClientRect().top;
+  const barOnTop = bar.top + bar.height / 2 < innerHeight / 2;
+  const ceiling = barOnTop ? Math.max(0, bar.bottom - pageTop + BUBBLE_GAP) / playPage.scale : 0;
+  const lowest = $("page-inner").offsetHeight - HINT_ROOM / playPage.scale;
+  const floor = barOnTop ? lowest : Math.min(lowest, (bar.top - pageTop - BUBBLE_GAP) / playPage.scale);
   const fitsAcross = (left) => left >= room.min && left + width <= room.max;
   const atBoxLeft = Math.max(room.min, Math.min(comment.x, room.max - width));
   const besideTop = Math.max(ceiling, Math.min(comment.y, floor - height));
@@ -298,6 +368,9 @@ const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bott
 function onBubbleClick(event) {
   const button = event.target.closest("button");
   if (!button) return;
+  if (button.dataset.edit) return startEdit(button.dataset.edit);
+  if (button.dataset.next) return openNextRevised(button.dataset.next);
+  if (button.dataset.notYet) return post("/api/comments/not-yet", { id: button.dataset.notYet });
   if (button.dataset.id) return resolveLater(button.dataset.id);
   set({ open: null });
 }
@@ -316,6 +389,7 @@ export function bindComments() {
     set({ pins: !state.pins });
   });
   $("list-items").addEventListener("click", onListClick);
+  $("review-filter").addEventListener("click", () => set({ reviewOnly: !state.reviewOnly }));
   $("list-button").addEventListener("click", () => setListOpen(!state.listOpen));
   $("draft").addEventListener("submit", saveDraft);
   $("draft-cancel").addEventListener("click", () => set({ draft: null }));

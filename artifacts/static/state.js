@@ -28,6 +28,7 @@ export const state = {
   files: [], layout: {}, comments: [], query: "", commenting: false, draft: null,
   viewing: null, open: null, hideDialogs: false, resolving: [], offline: false, error: "",
   pan: { x: 0, y: 0 }, zoom: 1, showAll: false, pins: true,
+  reviewOnly: false, // the canvas list shows only the comments Claude marked revised
   size: SIZES[saved(SIZE_KEY)] ? saved(SIZE_KEY) : "desktop",
   // ?project= in the link wins, so a link opens that project directly.
   project: LINK_PROJECT || new URLSearchParams(location.search).get("project")
