@@ -105,7 +105,8 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 .icon:hover, .back:hover, .pick:hover { background: var(--field); }
 .icon svg { width: 18px; height: 18px; }
 .back svg { width: 16px; height: 16px; }
-.icon[aria-pressed="true"] { background: var(--field); }
+.icon[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); }
+.icon[aria-pressed="true"]:hover { background: var(--accent-wash); }
 .split { display: flex; align-items: center; }
 .icon.more { min-width: 18px; padding: 0 2px; }
 .icon.more svg { width: 14px; height: 14px; color: var(--muted); }
