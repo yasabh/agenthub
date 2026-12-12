@@ -82,6 +82,9 @@ Once, on each laptop:
 2. `mkdir -p ~/sess-mockups ~/.local/share/sess-artifacts`
 3. In this folder: `printf 'HOST_UID=%s\nHOST_GID=%s\n' "$(id -u)" "$(id -g)" > .env`
 4. `claude mcp add --scope user --transport http browser http://127.0.0.1:8931/mcp`
+5. `claude mcp add --scope user canvas -- python3 "$PWD/artifacts/canvas_mcp.py"`: the canvas
+   and browser rules reach every session as MCP instructions, even while the canvas is off; tools to open
+   a project's canvas (starts it if off), list open comments and mark one revised.
 
 Use:
 
@@ -107,6 +110,7 @@ the internet. noVNC and MCP stay on this laptop.
 ```bash
 python3 tests/test_sess.py
 python3 tests/test_artifacts.py
+python3 tests/test_canvas_mcp.py
 ```
 
 ## Limits

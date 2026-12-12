@@ -20,7 +20,7 @@ in the README. Everything in this repo is written in English.
 
 ## Tests
 
-`python3 tests/test_sess.py` and `python3 tests/test_artifacts.py`, with
+`python3 tests/test_sess.py`, `tests/test_artifacts.py` and `tests/test_canvas_mcp.py`, with
 temporary paths and a fake runner. Never
 test against the real `~/.claude` or `~/.config/sess`.
 
