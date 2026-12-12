@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Claude Code status line:
-# model · project[:branch] (every git repo touched this session; the branch only when it is
+# model · project[:branch] (every git repo touched this session, a worktree as
+# "<repo> (worktree)"; the branch only when it is
 # not main/master; red * = not committed, red ↑N = N commits not yet on the remote's
 # main, whether unpushed or on a branch not merged) · ctx bar · cost · duration
 import json, os, re, subprocess, sys
@@ -24,6 +25,20 @@ def git_root(path):
             return d
         d = os.path.dirname(d)
     return None
+
+
+def repo_name(root):
+    """Folder name; a git worktree shows as its main repo's name plus "(worktree)"."""
+    dot_git = os.path.join(root, ".git")
+    if os.path.isfile(dot_git):  # worktree: ".git" is a file "gitdir: <main>/.git/worktrees/<n>"
+        try:
+            gitdir = open(dot_git, encoding="utf-8").read().strip().removeprefix("gitdir: ")
+            main, sep, _ = gitdir.partition("/.git/worktrees/")
+            if sep:
+                return os.path.basename(main) + " (worktree)"
+        except OSError:
+            pass
+    return os.path.basename(root)
 
 
 def git(root, *args):
@@ -109,7 +124,7 @@ def main():
         items = []
         for r in roots[-4:]:
             b = branch(r)
-            name = clean(os.path.basename(r))
+            name = clean(repo_name(r))
             items.append(GREEN + name + RESET + b)
         parts.append(L("project") + (GRAY + " · " + RESET).join(items))
 
