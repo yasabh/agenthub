@@ -8,7 +8,8 @@ off. It works on the host copies of the folders the container mounts:
     STATE_DIR      default ~/.local/share/sess-artifacts  (comments.json)
 
 Tools:
-    canvas_open      start the canvas container if it is off, open a project's canvas
+    canvas_open      start the canvas container if it is off, open a project's canvas; one
+                     already open gets a notice instead of a new tab
     canvas_comments  open comments, with the ones already marked revised
     canvas_revised   mark a comment revised (the user resolves it, never Claude)
 
@@ -28,6 +29,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 from collections.abc import Callable
 from typing import Final
 
@@ -72,7 +74,8 @@ Browser: the "browser" MCP (Playwright, Chromium in the agenthub container) is t
 
 TOOLS: Final = [
     {"name": "canvas_open",
-     "description": "Start the canvas if it is off and open a project's canvas in the user's browser.",
+     "description": ("Start the canvas if it is off and open a project's canvas in the user's "
+                    "browser; if a tab already shows it, that tab gets a notice instead."),
      "inputSchema": {"type": "object", "required": ["project"], "additionalProperties": False,
                      "properties": {"project": {"type": "string",
                                                 "description": "<project> or <project>.<app>"}}}},
@@ -106,6 +109,22 @@ def canvas_up() -> bool:
         return False
 
 
+def canvas_shown(project: str) -> bool:
+    """A tab shows this project's canvas now (it polls the board)."""
+    try:
+        with urllib.request.urlopen(f"{CANVAS}/api/open?project={project}", timeout=2) as reply:  # noqa: S310
+            return json.loads(reply.read()).get("open") is True
+    except (OSError, ValueError):
+        return False
+
+
+def notify(project: str) -> None:
+    """The open canvas shows a notice: Claude changed this project's mockups."""
+    notices = server.read_state("notices.json", {})
+    notices[project] = {"id": uuid.uuid4().hex, "at": time.time()}
+    server.write_state("notices.json", notices)
+
+
 def project_arg(args: dict, required: bool) -> str | None:
     project = args.get("project")
     if project is None and not required:
@@ -115,10 +134,15 @@ def project_arg(args: dict, required: bool) -> str | None:
     return project
 
 
-def canvas_open(args: dict, runner: Runner = run, is_up: Callable[[], bool] = canvas_up) -> str:
+def canvas_open(args: dict, runner: Runner = run, is_up: Callable[[], bool] = canvas_up,
+                shown: Callable[[str], bool] = canvas_shown) -> str:
     project = project_arg(args, required=True)
     notes = []
-    if not is_up():
+    up = is_up()
+    if up and shown(project):
+        notify(project)
+        return "the canvas is already open: it shows a notice instead of a new tab"
+    if not up:
         code, out = runner(["docker", "--context", "default", "compose", "up", "-d", "artifacts"],
                            str(REPO))
         if code != 0:

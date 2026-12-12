@@ -35,6 +35,8 @@ export const state = {
     || saved(PROJECT_KEY) || "",
   listOpen: saved(LIST_KEY) === "open",
   loaded: false, // the first board came; until then a page in Play is not "deleted"
+  notices: {}, // project -> { id, at }: Claude changed its mockups
+  updated: [], // files Claude changed since this tab saw them; opening one in Play clears it
 };
 // A link to a page reopens it in Play, so a reload stays on it.
 if (LINK_PROJECT && LINK_SCREEN) {

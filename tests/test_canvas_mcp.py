@@ -91,14 +91,19 @@ def fake(cmd: list[str], cwd: str | None) -> tuple[int, str]:
 
 up = iter([False, True])
 canvas_mcp.shutil.which = lambda name: "/mnt/c/cmd.exe"
-out = canvas_mcp.canvas_open({"project": "shop.admin"}, runner=fake, is_up=lambda: next(up))
+out = canvas_mcp.canvas_open({"project": "shop.admin"}, runner=fake, is_up=lambda: next(up),
+                             shown=lambda p: False)
 check("starts the container when off", ran[0][:4], ["docker", "--context", "default", "compose"])
 check("opens the project's canvas", ran[1][-1], "http://127.0.0.1:8090/canvas/shop.admin")
 check("says what it did", out, "canvas started; opened http://127.0.0.1:8090/canvas/shop.admin on Windows")
 ran.clear()
-canvas_mcp.canvas_open({"project": "shop"}, runner=fake, is_up=lambda: True)
+canvas_mcp.canvas_open({"project": "shop"}, runner=fake, is_up=lambda: True, shown=lambda p: False)
 check("running canvas: only opens", len(ran), 1)
 ran.clear()
+out = canvas_mcp.canvas_open({"project": "shop"}, runner=fake, is_up=lambda: True, shown=lambda p: True)
+check("open tab: no new tab", ran, [])
+check("open tab: says so", out.startswith("the canvas is already open"), True)
+check("open tab: gets a notice", set(canvas_mcp.server.read_state("notices.json", {})["shop"]), {"id", "at"})
 for bad in ["shop&calc", "../x", "a.b.c", ""]:
     try:
         canvas_mcp.canvas_open({"project": bad}, runner=fake, is_up=lambda: True)

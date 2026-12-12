@@ -6,6 +6,7 @@ import { bindComments, draggingBubble, renderComments } from "./comments.js";
 import { load, pausePollsWhile } from "./data.js";
 import {
   POLL_MS, SIZES, currentProject, projectLabel, projectOf, projects, set, setProject, setSize, state, subscribe,
+  titleOf,
 } from "./state.js";
 import { $, el, svgIcon } from "./ui.js";
 import { bindViewer, placeBar, renderHint, renderViewer } from "./viewer.js";
@@ -36,8 +37,39 @@ function syncLink() {
   if (location.pathname + location.search !== link) history.replaceState(null, "", link);
 }
 
+const NOTICE_MS = 8000;
+let noticeSeen = null; // project -> notice id this tab already showed; null until the first board
+let since = Date.now() / 1000; // files changed after this count as updated
+
+/** Claude changed mockups of the project on screen (canvas_open on an open tab): a toast,
+ * and an Updated tag on each changed frame until it is opened in Play. */
+function checkNotice() {
+  if (!state.loaded) return;
+  const project = state.viewing ? projectOf(state.viewing) : currentProject();
+  const notice = state.notices[project];
+  if (noticeSeen === null) noticeSeen = Object.fromEntries(
+    Object.entries(state.notices).map(([name, n]) => [name, n.id])); // older ones are not news
+  if (!notice || noticeSeen[project] === notice.id) return;
+  noticeSeen[project] = notice.id;
+  const changed = state.files.filter((f) => projectOf(f.name) === project && f.mtime > since)
+    .map((f) => f.name);
+  since = notice.at;
+  if (!changed.length) return;
+  set({ updated: [...new Set([...state.updated, ...changed])] });
+  const names = changed.slice(0, 2).map(titleOf).join(", ") + (changed.length > 2 ? ` and ${changed.length - 2} more` : "");
+  const close = el("button", { type: "button", className: "btn small", textContent: "Close" });
+  const toast = el("div", { className: "toast" }, [`Claude updated ${names}`, close]);
+  close.addEventListener("click", () => toast.remove());
+  $("toasts").append(toast);
+  setTimeout(() => toast.remove(), NOTICE_MS);
+}
+
 function render() {
   syncLink();
+  checkNotice();
+  if (state.viewing && state.updated.includes(state.viewing)) {
+    state.updated = state.updated.filter((name) => name !== state.viewing); // seen now
+  }
   const viewing = Boolean(state.viewing);
   document.body.classList.toggle("viewing", viewing);
   $("offline").hidden = !state.offline;

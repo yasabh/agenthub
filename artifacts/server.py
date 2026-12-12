@@ -5,7 +5,9 @@
     GET  /files/<name>.html       one artifact, sandboxed: its scripts get a blank origin;
                                   with play.js, so the viewer follows its links
     GET  /shots/<id>.png          the picture of a drawn box's comment
-    GET  /api/board               files (newest first, with title and links), layout, comments
+    GET  /api/board               files (newest first, with title and links), layout, comments,
+                                  notices; ?project= marks that project's canvas as open
+    GET  /api/open?project=       {"open": bool}: a tab shows that project's canvas now
     POST /api/layout              {"name", "x", "y"}: where a frame sits
     POST /api/comments            {"file", "size", "x", "y", "w", "h", "text"}: a comment on a box
                                   of the page drawn at that size (desktop, tablet or phone);
@@ -88,7 +90,13 @@ PAGE_CSP: Final = ("default-src 'self'; frame-src 'self'; object-src 'none'; "
 # Blank origin: an artifact cannot read the canvas, the API or another artifact.
 ARTIFACT_CSP: Final = "sandbox allow-scripts allow-popups allow-forms; frame-ancestors 'self'"
 
+# A canvas tab polls every 2 s, a hidden one every 10 s: unheard this long, it is closed.
+OPEN_SECONDS: Final = 15
+PROJECT_RE: Final = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)?")
+
 state_lock = threading.Lock()
+# project -> when a canvas tab of it last polled (time.time())
+seen: dict[str, float] = {}
 # name -> (mtime, title, links): one entry per file, re-read only when the file changes.
 read_cache: dict[str, tuple[float, str, list[str]]] = {}
 
@@ -155,10 +163,18 @@ def coord(body: dict, key: str, low: int = -MAX_COORD) -> int:
     return value
 
 
-def board() -> dict:
+def board(project: str = "") -> dict:
+    if PROJECT_RE.fullmatch(project):
+        seen[project] = time.time()
     with state_lock:
         return {"files": list_files(), "layout": read_state("layout.json", {}),
-                "comments": read_state("comments.json", [])}
+                "comments": read_state("comments.json", []),
+                # project -> {"id", "at"}: Claude changed its mockups (canvas_mcp.py writes it)
+                "notices": read_state("notices.json", {})}
+
+
+def canvas_open(project: str) -> bool:
+    return time.time() - seen.get(project, 0) < OPEN_SECONDS
 
 
 def save_layout(body: dict) -> None:
@@ -318,7 +334,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             file, content_type = STATIC_FILES[path]
             self.send(200, (STATIC_DIR / file).read_bytes(), content_type)
         elif path == "/api/board":
-            self.send_json(200, board())
+            self.send_json(200, board(urllib.parse.parse_qs(url.query).get("project", [""])[0]))
+        elif path == "/api/open":
+            project = urllib.parse.parse_qs(url.query).get("project", [""])[0]
+            self.send_json(200, {"open": canvas_open(project)})
         elif shot := SHOT_PATH_RE.fullmatch(path):
             try:
                 body = (STATE_DIR / "shots" / f"{shot[1]}.png").read_bytes()
