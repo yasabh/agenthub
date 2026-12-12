@@ -87,6 +87,7 @@ body.viewing .board-only, body:not(.viewing) .play-only { display: none; }
 .page-inner.device iframe { border-radius: 17px; }
 .page iframe { flex-grow: 1; border: 0; }
 .page-shield { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.page-shield.pass { pointer-events: none; } /* over text: the page's own text selection */
 .hint:empty { display: none; }
 /* drawing a comment: what to do follows the pointer instead of a line at the bottom */
 .cursor-tip { position: fixed; z-index: 5; margin: 0; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px;

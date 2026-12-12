@@ -39,6 +39,7 @@ export function renderViewer() {
   if (file) fitPage();
   $("viewer-tab").hidden = !file;
   $("page-shield").hidden = !state.commenting;
+  if (!state.commenting || state.draft) $("page-shield").classList.remove("pass");
   $("page-inner").classList.remove("scrolling");
   // the comment being edited shows as the draft instead
   const shown = state.pins ? visibleComments().filter((c) => c.id !== state.draft?.edit) : [];
@@ -93,8 +94,9 @@ const onPage = (box) => ({
  * scrolled, and a pin clicked on it (its dialog opens; a second click closes it). */
 function onArtifactMessage(event) {
   if (event.source !== $("viewer-frame").contentWindow) return;
-  const { artifact, scrollX, scrollY, loaded, pin } = event.data ?? {};
+  const { artifact, scrollX, scrollY, loaded, pin, overText } = event.data ?? {};
   if (Number.isFinite(scrollX) && Number.isFinite(scrollY)) Object.assign(playPage, { scrollX, scrollY });
+  if (typeof overText === "boolean") return passToText(overText);
   if (loaded) sentBoxes = ""; // a fresh page draws nothing yet
   if (typeof pin === "string") return set({ open: state.open === pin ? null : pin });
   const file = fileOf(artifact);
@@ -119,6 +121,20 @@ function onShieldWheel(event) {
   event.preventDefault();
   const by = { x: event.deltaX / playPage.scale, y: event.deltaY / playPage.scale };
   $("viewer-frame").contentWindow.postMessage({ scrollBy: by }, "*");
+}
+
+/** Over plain text the layer lets the pointer through, so the text can be selected. */
+function passToText(on) {
+  const pass = on && state.commenting && !drawing && !state.draft;
+  $("page-shield").classList.toggle("pass", pass);
+  if (pass) $("cursor-tip").hidden = true;
+}
+
+/** While drawing is on, ask play.js whether the pointer is over text (it answers overText). */
+function askText(event) {
+  if (drawing || state.draft) return;
+  const at = pointOn(event, event.target.getBoundingClientRect(), playPage.scale);
+  $("viewer-frame").contentWindow.postMessage({ hit: at }, "*");
 }
 
 function onDown(event) {
@@ -198,6 +214,7 @@ export function bindViewer() {
   shield.addEventListener("pointerdown", onDown);
   shield.addEventListener("pointermove", onMove);
   shield.addEventListener("pointermove", moveTip);
+  shield.addEventListener("pointermove", askText);
   shield.addEventListener("pointerleave", () => { $("cursor-tip").hidden = true; });
   shield.addEventListener("pointerup", onUp);
   shield.addEventListener("wheel", onShieldWheel, { passive: false });
