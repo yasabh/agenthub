@@ -94,11 +94,12 @@ const onPage = (box) => ({
  * scrolled, and a pin clicked on it (its dialog opens; a second click closes it). */
 function onArtifactMessage(event) {
   if (event.source !== $("viewer-frame").contentWindow) return;
-  const { artifact, scrollX, scrollY, loaded, pin, overText, selected, element } = event.data ?? {};
+  const { artifact, scrollX, scrollY, loaded, pin, overText, overPin, selected, element } = event.data ?? {};
   if (Number.isFinite(scrollX) && Number.isFinite(scrollY)) Object.assign(playPage, { scrollX, scrollY });
   if (element) return describeDraft(element);
   if (selected) return commentOnSelection(selected);
   if (typeof overText === "boolean") return passToText(overText);
+  if (typeof overPin === "boolean") return passToText(overPin); // a pin is clicked through, like text
   if (loaded) sentBoxes = ""; // a fresh page draws nothing yet
   if (typeof pin === "string") return set({ open: state.open === pin ? null : pin });
   const file = fileOf(artifact);

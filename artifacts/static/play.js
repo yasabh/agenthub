@@ -25,6 +25,8 @@ const STYLE = `
   font: 600 11px/20px system-ui, sans-serif; text-align: center; cursor: pointer;
   pointer-events: auto; transform: scale(var(--unscale)); transform-origin: bottom left; }`;
 
+let pins = []; // [pin node, comment id] drawn now
+
 function draw({ boxes, colors, unscale }) {
   host.style.setProperty("--accent", colors.accent);
   host.style.setProperty("--wash", colors.wash);
@@ -40,9 +42,11 @@ function draw({ boxes, colors, unscale }) {
       pin.textContent = box.number;
       pin.addEventListener("click", () => report({ pin: box.id }));
       node.append(pin);
+      pins.push(pin);
     }
     return node;
   });
+  pins = pins.filter((pin) => nodes.some((node) => node.contains(pin)));
   const style = document.createElement("style");
   style.textContent = STYLE;
   root.replaceChildren(style, ...nodes);
@@ -84,7 +88,20 @@ function onText(x, y) {
   return false;
 }
 
+/** Whether (x, y) in the frame is on a comment's pin. */
+const onPin = (x, y) => pins.some((pin) => {
+  const r = pin.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+});
+// while commenting, the viewer's layer lets the pointer through to a pin, so it can be clicked
+let onPinNow = false;
+function leavePin() {
+  onPinNow = false;
+  report({ overPin: false });
+}
+
 addEventListener("mousemove", (event) => {
+  if (onPinNow && !onPin(event.clientX, event.clientY)) leavePin();
   if (!onTextNow || event.buttons || onText(event.clientX, event.clientY)) return;
   offerText(false); // left the text, and no selection is being dragged: drawing again
   report({ overText: false });
@@ -145,13 +162,24 @@ addEventListener("mouseup", (event) => {
   if (!onText(event.clientX, event.clientY)) { offerText(false); report({ overText: false }); }
 });
 document.documentElement.addEventListener("mouseleave", () => {
+  if (onPinNow) leavePin();
   if (onTextNow) { offerText(false); report({ overText: false }); }
 });
 
 addEventListener("message", (event) => {
   if (event.source !== parent) return;
-  const { scrollBy: by, boxes, hit, describe } = event.data ?? {};
+  const { scrollBy: by, boxes, hit, describe, takeSelection } = event.data ?? {};
   if (describe) report({ element: elementUnder(describe) });
+  if (takeSelection) { // commenting just turned on: text selected before it gets the comment
+    const what = selected();
+    if (what) report({ selected: { x: what.box.left, y: what.box.top, w: what.box.width,
+      h: what.box.height, quote: what.quote.slice(0, MAX_QUOTE) } });
+  }
+  if (hit && onPin(Number(hit.x), Number(hit.y))) {
+    onPinNow = true;
+    report({ overPin: true });
+    return;
+  }
   if (by) scrollBy(Number(by.x) || 0, Number(by.y) || 0);
   if (Array.isArray(boxes)) draw(event.data);
   if (hit && onText(Number(hit.x), Number(hit.y))) { offerText(true); report({ overText: true }); }

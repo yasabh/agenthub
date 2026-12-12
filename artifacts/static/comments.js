@@ -393,7 +393,11 @@ function onBubbleClick(event) {
 export function bindComments() {
   $("shot-view").addEventListener("click", () => $("shot-view").close()); // a click anywhere closes it
   // the button only switches drawing; showing comments is the menu's job
-  $("comment").addEventListener("click", () => set({ commenting: !state.commenting, draft: null }));
+  $("comment").addEventListener("click", () => {
+    set({ commenting: !state.commenting, draft: null });
+    // text selected before commenting turned on becomes the new comment
+    if (state.commenting && state.viewing) $("viewer-frame").contentWindow.postMessage({ takeSelection: true }, "*");
+  });
   $("toggle-all").addEventListener("click", () => {
     $("comment-menu").hidePopover();
     set(dialogsAllOpen
