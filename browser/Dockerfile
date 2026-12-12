@@ -14,6 +14,8 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
  && rm -rf /var/lib/apt/lists/* /root/.npm
 
 COPY start.sh ./
+# Our own start page on /: the screen only, no noVNC menu.
+COPY index.html /usr/share/novnc/index.html
 RUN mkdir /home/node/profile && chown node:node /home/node/profile
 USER node
 EXPOSE 8931 6080

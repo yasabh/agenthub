@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>browser</title>
+<style>
+  html, body, #screen { margin: 0; height: 100%; background: #111; overflow: hidden; }
+  #status { position: fixed; top: 8px; left: 8px; color: #888; font: 12px sans-serif; }
+</style>
+</head>
+<body>
+<div id="status">connecting</div>
+<div id="screen"></div>
+<script type="module">
+  // Straight to the screen: no noVNC menu, reconnects by itself (e.g. after a restart).
+  import RFB from './core/rfb.js';
+  const status = document.getElementById('status');
+  function connect() {
+    const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/websockify';
+    const rfb = new RFB(document.getElementById('screen'), url);
+    rfb.scaleViewport = true;
+    rfb.addEventListener('connect', () => { status.hidden = true; });
+    rfb.addEventListener('disconnect', () => {
+      status.hidden = false;
+      status.textContent = 'disconnected, retrying';
+      setTimeout(connect, 2000);
+    });
+  }
+  connect();
+</script>
+</body>
+</html>
