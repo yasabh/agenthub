@@ -118,7 +118,9 @@ def main():
     roots = []
     for p in touched_paths(d.get("transcript_path") or "", cwd):
         r = git_root(p)
-        if r and r not in roots:
+        if r:  # most recently touched last, so the last 4 shown are the ones in use now
+            if r in roots:
+                roots.remove(r)
             roots.append(r)
     if roots:
         items = []
