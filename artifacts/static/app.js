@@ -5,7 +5,7 @@ import { bindCanvas, dragging, fitAll, renderCanvas } from "./canvas.js";
 import { bindComments, draggingBubble, renderComments } from "./comments.js";
 import { load, pausePollsWhile } from "./data.js";
 import {
-  POLL_MS, SIZES, currentProject, projectOf, projects, set, setProject, setSize, state, subscribe,
+  POLL_MS, SIZES, currentProject, projectLabel, projectOf, projects, set, setProject, setSize, state, subscribe,
 } from "./state.js";
 import { $, el, svgIcon } from "./ui.js";
 import { bindViewer, placeBar, renderHint, renderViewer } from "./viewer.js";
@@ -14,9 +14,9 @@ const CHECK = "M5 12l5 5 9-10";
 
 function renderProjects() {
   const current = currentProject();
-  $("project-name").textContent = current ?? "No projects";
+  $("project-name").textContent = current ? projectLabel(current) : "No projects";
   $("project-menu").replaceChildren(...projects().map((name) => {
-    const item = el("button", { type: "button", textContent: name });
+    const item = el("button", { type: "button", textContent: projectLabel(name) });
     item.setAttribute("role", "menuitemradio");
     item.setAttribute("aria-checked", String(name === current));
     item.dataset.project = name;

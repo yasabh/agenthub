@@ -31,7 +31,8 @@ function makeFrame(file) {
   const iframe = el("iframe", { loading: "lazy", tabIndex: -1, title: file.name });
   iframe.setAttribute("sandbox", "allow-scripts");
   return el("div", { className: "frame" }, [
-    el("div", { className: "frame-head" }, [el("span", { className: "ellipsis name" })]),
+    el("div", { className: "frame-head" }, [el("span", { className: "ellipsis name" }),
+      el("span", { className: "tag warn-tag", textContent: "Name not standard", hidden: true })]),
     el("div", { className: "preview" }, [iframe, el("div", { className: "shield" }),
       el("span", { className: "count", hidden: true })]),
     el("span", { className: "muted small changed" }),
@@ -50,6 +51,9 @@ function renderFrames(files, comments) {
     node.querySelector(".name").textContent = file.title;
     node.querySelector(".name").title = file.name;
     node.querySelector(".changed").textContent = ago(file.mtime);
+    const warn = node.querySelector(".warn-tag");
+    warn.hidden = file.standard;
+    warn.title = `${file.name}: should be <project>[.<app>]-<screen>[-<state>][-opt-<x>].html`;
     const iframe = node.querySelector("iframe");
     if (iframe.dataset.src !== fileUrl(file)) iframe.src = iframe.dataset.src = fileUrl(file);
     const count = comments.filter((c) => c.file === file.name).length;

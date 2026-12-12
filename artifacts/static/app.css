@@ -205,6 +205,7 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 /* + 6px gap = HEAD_H; the name may run wider than a narrow phone frame */
 .frame-head { display: flex; align-items: center; gap: 8px; min-height: 22px; width: max(100%, 240px); cursor: grab; }
 .frame-head .ellipsis { font-weight: 500; }
+.tag.warn-tag { color: var(--warn); }
 .preview { position: relative; height: var(--frame-h); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
 .preview iframe { width: var(--page-w); height: var(--page-h); border: 0; transform: scale(var(--frame-scale));
   transform-origin: 0 0; pointer-events: none; }

@@ -62,6 +62,13 @@ def board() -> dict:
 (TMP / "secret.html").write_text("outside")
 (TMP / "data" / "link.html").symlink_to(TMP / "secret.html")
 
+print("naming")
+for name, expected in [("abdyas-home.html", True), ("abdyas-home-opt-a.html", True),
+                       ("gatekeeper-login-error.html", True), ("shop.admin-home.html", True),
+                       ("shop.admin.x-home.html", False), ("shop.admin.html", False), ("abdyas-home-a.html", False),
+                       ("Abdyas-Home.html", False), ("abdyas_home.html", False), ("home.html", False)]:
+    check(name, server.standard_name(name), expected)
+
 print("board")
 files = {f["name"]: f for f in board()["files"]}
 check("only plain .html files, no symlink", sorted(files), ["a.html", "b.html"])

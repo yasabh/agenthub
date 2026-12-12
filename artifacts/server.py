@@ -46,6 +46,12 @@ IDLE_MINUTES: Final = int(os.environ.get("IDLE_MINUTES", "30"))
 NAME_RE: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.html")
 # href="other.html" between artifacts draws an arrow.
 LINK_RE: Final = re.compile(r"""href\s*=\s*["']\.?/?([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.html)["'#?]""")
+# The mockup naming rule (skillbook code-standard design.md):
+# <project>[.<app>]-<screen>[-<state>][-opt-<x>].html, lowercase words joined by "-";
+# the canvas groups by <project>[.<app>] and shows it as "project: app".
+STANDARD_NAME_RE: Final = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)?(?:-[a-z0-9]+)+\.html")
+# a lone letter at the end is a design option written without "opt-", like home-a
+BARE_OPTION_RE: Final = re.compile(r"(?<!-opt)-[a-z]\.html$")
 TITLE_RE: Final = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 MAX_TITLE_CHARS: Final = 120
 # Tells the viewer which artifact its frame shows after a click on a link inside it.
@@ -96,6 +102,10 @@ def title_and_links(path: pathlib.Path, mtime: float) -> tuple[str, list[str]]:
     return cached[1], cached[2]
 
 
+def standard_name(name: str) -> bool:
+    return bool(STANDARD_NAME_RE.fullmatch(name)) and not BARE_OPTION_RE.search(name)
+
+
 def list_files() -> list[dict]:
     paths = [p for p in ARTIFACTS_DIR.glob("*.html")
              if NAME_RE.fullmatch(p.name) and p.is_file() and not p.is_symlink()]
@@ -105,7 +115,8 @@ def list_files() -> list[dict]:
     files = []
     for path, stat in stats:
         title, links = title_and_links(path, stat.st_mtime)
-        files.append({"name": path.name, "title": title, "mtime": stat.st_mtime,
+        files.append({"name": path.name, "title": title, "standard": standard_name(path.name),
+                      "mtime": stat.st_mtime,
                       "size": stat.st_size, "links": [n for n in links if n in names]})
     return files
 

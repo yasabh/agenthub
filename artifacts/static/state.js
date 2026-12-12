@@ -106,8 +106,10 @@ export function ago(seconds) {
   return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}`;
 }
 
-/** Files are named <project>-<screen>.html; one project is shown at a time. */
+/** Files are named <project>[.<app>]-<screen>.html; one project (with its app) is shown at a time. */
 export const projectOf = (name) => name.replace(/\.html$/, "").split("-")[0];
+/** "abdyas.hai" reads "abdyas: hai" in the menu. */
+export const projectLabel = (project) => project.replace(".", ": ");
 export const projects = () => [...new Set(state.files.map((f) => projectOf(f.name)))].sort();
 export const currentProject = () => (projects().includes(state.project) ? state.project : projects()[0]);
 const inProject = (name) => projectOf(name) === currentProject();
