@@ -94,8 +94,9 @@ const onPage = (box) => ({
  * scrolled, and a pin clicked on it (its dialog opens; a second click closes it). */
 function onArtifactMessage(event) {
   if (event.source !== $("viewer-frame").contentWindow) return;
-  const { artifact, scrollX, scrollY, loaded, pin, overText, selected } = event.data ?? {};
+  const { artifact, scrollX, scrollY, loaded, pin, overText, selected, element } = event.data ?? {};
   if (Number.isFinite(scrollX) && Number.isFinite(scrollY)) Object.assign(playPage, { scrollX, scrollY });
+  if (element) return describeDraft(element);
   if (selected) return commentOnSelection(selected);
   if (typeof overText === "boolean") return passToText(overText);
   if (loaded) sentBoxes = ""; // a fresh page draws nothing yet
@@ -138,7 +139,8 @@ function commentOnSelection(box) {
   passToText(false);
   if (!state.commenting || state.draft || ![box.x, box.y, box.w, box.h].every(Number.isFinite)) return;
   const area = { x: box.x - PAD_PX, y: box.y - PAD_PX, w: box.w + 2 * PAD_PX, h: box.h + 2 * PAD_PX };
-  set({ draft: { file: state.viewing, ...onPage(area), w: Math.round(area.w), h: Math.round(area.h) } });
+  const quote = typeof box.quote === "string" ? box.quote : undefined;
+  set({ draft: { file: state.viewing, ...onPage(area), w: Math.round(area.w), h: Math.round(area.h), quote } });
   queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
 }
 
@@ -162,10 +164,18 @@ function onMove(event) {
   set({ draft: { file: state.viewing, ...box, drawing: true } });
 }
 
+/** play.js named the element a drawn box sits on: it goes with the comment. */
+function describeDraft({ selector, html }) {
+  if (!state.draft || state.draft.edit || state.draft.quote) return;
+  if (typeof selector !== "string" || typeof html !== "string") return;
+  state.draft.element = { selector, html }; // no render needed: only saveDraft reads it
+}
+
 function onUp(event) {
   if (!drawing) return;
-  const box = onPage(dragBox(drawing.start, event, drawing.rect, playPage.scale));
-  set({ draft: { file: state.viewing, ...box } });
+  const frameBox = dragBox(drawing.start, event, drawing.rect, playPage.scale);
+  set({ draft: { file: state.viewing, ...onPage(frameBox) } });
+  $("viewer-frame").contentWindow.postMessage({ describe: frameBox }, "*");
   drawing = null;
   queueMicrotask(() => $("draft-text").focus()); // after the render shows the draft
 }
@@ -179,6 +189,7 @@ export function renderHint() {
 /** Esc steps back one level: the draft, then drawing, then the canvas. */
 function onKey(event) {
   if (event.key !== "Escape" || !state.viewing) return;
+  if ($("shot-view").open) return; // Esc closes the picture first, by itself
   if (event.target.closest?.("textarea")) return set({ draft: null });
   if (state.commenting) return set({ commenting: false, draft: null });
   set({ viewing: null, draft: null });

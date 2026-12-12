@@ -17,6 +17,27 @@ TMP = pathlib.Path(tempfile.mkdtemp())
 (TMP / "state").mkdir()
 os.environ["ARTIFACTS_DIR"] = str(TMP / "data")
 os.environ["STATE_DIR"] = str(TMP / "state")
+PNG = b"\x89PNG\r\n\x1a\nfake"
+shot_asks: list[str] = []
+
+
+class FakeShot(http.server.BaseHTTPRequestHandler):
+    """Stands in for the browser helper's shot service."""
+
+    def do_GET(self) -> None:
+        shot_asks.append(self.path)
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(PNG)))
+        self.end_headers()
+        self.wfile.write(PNG)
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+shot_httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeShot)
+threading.Thread(target=shot_httpd.serve_forever, daemon=True).start()
+os.environ["SHOT_URL"] = f"http://127.0.0.1:{shot_httpd.server_port}/shot"
 sys.path.insert(0, str(REPO / "artifacts"))
 
 import server  # noqa: E402
@@ -140,6 +161,38 @@ check("edit, unknown id", post("/api/comments/edit", {"id": "nope", "text": "x"}
 check("edit, other origin", post("/api/comments/edit", {"id": comment["id"], "text": "x"}, "null")[0], 403)
 check("not yet, unknown id", post("/api/comments/not-yet", {"id": "nope"})[0], 400)
 check("not yet, other origin", post("/api/comments/not-yet", {"id": comment["id"]}, "null")[0], 403)
+
+print("comment context and shots")
+import time  # noqa: E402
+
+asks_before = len(shot_asks)
+status, _ = post("/api/comments", {"file": "b.html", **BOX, "text": "on text", "quote": " Sign in "})
+check("quote comment added", status, 200)
+quoted = board()["comments"][-1]
+check("quote stored trimmed", quoted.get("quote"), "Sign in")
+element = {"selector": "main > button.primary", "html": "<button class=\"primary\">Go</button>"}
+status, _ = post("/api/comments", {"file": "b.html", **BOX, "text": "on a box", "element": element})
+check("box comment added", status, 200)
+boxed = board()["comments"][-1]
+check("element stored", boxed.get("element"), element)
+for _ in range(50):
+    if "shot" in board()["comments"][-1]:
+        break
+    time.sleep(0.05)
+check("box comment gets a shot", board()["comments"][-1].get("shot"), f"shots/{boxed['id']}.png")
+check("shot file saved", (TMP / "state" / "shots" / f"{boxed['id']}.png").read_bytes(), PNG)
+check("only the box asked for a shot", len(shot_asks) - asks_before, 1)
+check("shot asked with the box", "file=b.html" in shot_asks[-1] and "size=phone" in shot_asks[-1], True)
+check("quote comment has no shot", "shot" in quoted, False)
+status, headers, body = request("GET", f"/shots/{boxed['id']}.png")
+check("shot served", (status, body), (200, PNG))
+check("shot cached", "immutable" in dict(headers).get("Cache-Control", ""), True)
+check("unknown shot", request("GET", "/shots/" + "0" * 32 + ".png")[0], 404)
+check("shot path guarded", request("GET", "/shots/../comments.json")[0], 404)
+check("element not an object", post("/api/comments", {"file": "b.html", **BOX, "text": "x", "element": "div"})[0], 400)
+check("element html too long", post("/api/comments", {"file": "b.html", **BOX, "text": "x",
+      "element": {"selector": "div", "html": "x" * 4001}})[0], 400)
+check("quote empty", post("/api/comments", {"file": "b.html", **BOX, "text": "x", "quote": " "})[0], 400)
 
 print("refusals")
 check("other origin", post("/api/layout", {"name": "a.html", "x": 1, "y": 1}, "http://evil.test")[0], 403)

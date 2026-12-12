@@ -175,6 +175,14 @@ textarea { padding: 4px 8px; background: var(--field); color: var(--text); borde
 .card { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line2); border-radius: 8px; }
 .draft { border-color: var(--accent); }
 .card .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a drawn box's picture: fixed height, so the dialog's size is known before it loads */
+.shot { align-self: flex-start; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--field); overflow: hidden; cursor: zoom-in; }
+.shot img { display: block; height: 100%; max-width: 228px; object-fit: cover; object-position: left top; }
+.shot-view { max-width: 90vw; max-height: 90vh; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--menu); box-shadow: var(--shadow); cursor: zoom-out; }
+.shot-view::backdrop { background: rgb(0 0 0 / 0.6); }
+.shot-view img { display: block; max-width: 90vw; max-height: 90vh; }
 /* Play: a comment opens as a small dialog beside its box */
 .bubble { position: absolute; z-index: 3; width: 250px; gap: 6px; padding: 10px; border-color: var(--line);
   border-radius: 10px; background: var(--menu); box-shadow: var(--shadow); }

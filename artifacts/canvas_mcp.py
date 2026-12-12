@@ -57,6 +57,8 @@ INSTRUCTIONS: Final = f"""Canvas: the user reviews mockups on it. Rules for ever
 - After making or changing a mockup, call canvas_open with its project and say so.
 - On "revisi": canvas_comments, fix each comment at its size, then canvas_revised with a one-line
   note. Never resolve a comment: the user resolves it or sends it back.
+  A comment made on selected text has "quote"; a drawn box has "element" (selector + HTML) and
+  usually "shot", a PNG of the box outlined in blue: Read it before changing the spot.
 - Once the user picks an option, delete the other option files.
 
 Browser: the "browser" MCP (Playwright, Chromium in the agenthub container) is the only browser.
@@ -76,7 +78,8 @@ TOOLS: Final = [
                                                 "description": "<project> or <project>.<app>"}}}},
     {"name": "canvas_comments",
      "description": "Open (unresolved) comments, optionally for one project. Each has id, file, "
-                    "size, box, text and, once marked, revised.",
+                    "size, box, text, quote (selected text) or element + shot (absolute PNG path) for "
+                    "a drawn box and, once marked, revised.",
      "inputSchema": {"type": "object", "additionalProperties": False,
                      "properties": {"project": {"type": "string",
                                                 "description": "<project> or <project>.<app>"}}}},
@@ -143,6 +146,9 @@ def canvas_comments(args: dict) -> str:
     project = project_arg(args, required=False)
     comments = [c for c in server.read_state("comments.json", []) if not c.get("resolved")
                 and (project is None or project_of(c["file"]) == project)]
+    for comment in comments:  # a path Claude can Read, not one inside the container
+        if comment.get("shot"):
+            comment["shot"] = str(server.STATE_DIR / comment["shot"])
     return json.dumps(comments, indent=1, ensure_ascii=False) if comments else "no open comments"
 
 

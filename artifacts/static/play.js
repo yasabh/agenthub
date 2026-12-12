@@ -3,7 +3,8 @@
 // with it exactly; scrolls when the viewer asks (while drawing a comment, the viewer's
 // layer catches the wheel). A pin click goes back to the viewer. While drawing, it tells the
 // viewer whether the pointer is over plain text: there the layer lets it through, so the text
-// can be selected; it says so again when the pointer leaves the text.
+// can be selected; it says so again when the pointer leaves the text. For a drawn box it
+// names the element the box sits on (selector and HTML), for Claude to find it in the file.
 const artifact = decodeURIComponent(location.pathname.split("/").pop());
 const report = (extra = {}) => parent.postMessage({ artifact, scrollX, scrollY, ...extra }, "*");
 addEventListener("scroll", () => report());
@@ -88,21 +89,57 @@ addEventListener("mousemove", (event) => {
   offerText(false); // left the text, and no selection is being dragged: drawing again
   report({ overText: false });
 });
-/** The box around what was just selected (text, or inside a field), in frame pixels. */
-function selectedBox() {
+/** What was just selected (text, or inside a field): its box in frame pixels and its text. */
+function selected() {
   const field = document.activeElement;
-  if (field?.matches?.(FIELD) && field.selectionStart !== field.selectionEnd) return field.getBoundingClientRect();
+  if (field?.matches?.(FIELD) && field.selectionStart !== field.selectionEnd) {
+    return { box: field.getBoundingClientRect(),
+      quote: field.value.slice(field.selectionStart, field.selectionEnd) };
+  }
   const selection = getSelection();
-  if (selection.isCollapsed || !selection.toString().trim()) return null;
-  return selection.getRangeAt(0).getBoundingClientRect();
+  const quote = selection.toString().trim();
+  if (selection.isCollapsed || !quote) return null;
+  return { box: selection.getRangeAt(0).getBoundingClientRect(), quote };
+}
+
+const MAX_HTML = 4000; // server.py MAX_HTML_CHARS
+const MAX_QUOTE = 2000; // server.py MAX_COMMENT_CHARS
+const SLACK = 4; // px a box may stick out of the element it is on
+
+/** A CSS path to the element: up to the nearest id, with :nth-of-type where it is needed. */
+function selectorOf(element) {
+  const parts = [];
+  for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
+    if (node.id) { parts.unshift(`#${CSS.escape(node.id)}`); break; }
+    let part = node.localName + [...node.classList].slice(0, 2).map((c) => `.${CSS.escape(c)}`).join("");
+    const same = [...(node.parentElement?.children ?? [])].filter((n) => n.localName === node.localName);
+    if (same.length > 1) part += `:nth-of-type(${same.indexOf(node) + 1})`;
+    parts.unshift(part);
+  }
+  return parts.join(" > ").slice(0, 300);
+}
+
+/** The smallest element that holds the whole box (frame pixels). */
+function elementUnder(box) {
+  const at = document.elementsFromPoint(box.x + box.w / 2, box.y + box.h / 2).find((n) => n !== host);
+  let node = at ?? document.body;
+  while (node.parentElement && node !== document.body) {
+    const r = node.getBoundingClientRect();
+    if (r.left - SLACK <= box.x && r.top - SLACK <= box.y && r.right + SLACK >= box.x + box.w
+      && r.bottom + SLACK >= box.y + box.h) break;
+    node = node.parentElement;
+  }
+  return { selector: selectorOf(node) || "body", html: node.outerHTML.slice(0, MAX_HTML) };
 }
 
 addEventListener("mouseup", (event) => {
   if (!onTextNow) return;
-  const box = selectedBox();
-  if (box) { // a selection made while commenting starts a comment on it
+  const what = selected();
+  if (what) { // a selection made while commenting starts a comment on it
+    const { box, quote } = what;
     offerText(false);
-    report({ overText: false, selected: { x: box.left, y: box.top, w: box.width, h: box.height } });
+    report({ overText: false,
+      selected: { x: box.left, y: box.top, w: box.width, h: box.height, quote: quote.slice(0, MAX_QUOTE) } });
     return;
   }
   if (!onText(event.clientX, event.clientY)) { offerText(false); report({ overText: false }); }
@@ -113,7 +150,8 @@ document.documentElement.addEventListener("mouseleave", () => {
 
 addEventListener("message", (event) => {
   if (event.source !== parent) return;
-  const { scrollBy: by, boxes, hit } = event.data ?? {};
+  const { scrollBy: by, boxes, hit, describe } = event.data ?? {};
+  if (describe) report({ element: elementUnder(describe) });
   if (by) scrollBy(Number(by.x) || 0, Number(by.y) || 0);
   if (Array.isArray(boxes)) draw(event.data);
   if (hit && onText(Number(hit.x), Number(hit.y))) { offerText(true); report({ overText: true }); }

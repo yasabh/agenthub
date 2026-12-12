@@ -108,10 +108,10 @@ function openNextRevised(id) {
 
 async function saveDraft(event) {
   event.preventDefault();
-  const { file, x, y, w, h, edit } = state.draft;
+  const { file, x, y, w, h, edit, quote, element } = state.draft;
   const text = $("draft-text").value;
   if (edit) await post("/api/comments/edit", { id: edit, text });
-  else await post("/api/comments", { file, size: state.size, x, y, w, h, text });
+  else await post("/api/comments", { file, size: state.size, x, y, w, h, text, quote, element });
   $("draft-text").value = "";
   set({ draft: null });
 }
@@ -279,6 +279,19 @@ function notYetButton(id) {
 
 const reviewCount = () => openComments(null).filter((c) => c.revised).length;
 
+/** The picture of a drawn box, small; a click opens it big. */
+function shotButton(comment) {
+  const button = el("button", { type: "button", className: "shot", title: "Open the picture" },
+    [el("img", { src: `/${comment.shot}`, alt: "Picture of the commented area" })]);
+  button.dataset.shot = comment.shot;
+  return button;
+}
+
+function openShot(shot) {
+  $("shot-view").querySelector("img").src = `/${shot}`;
+  $("shot-view").showModal();
+}
+
 function bubbleFor(comment) {
   const close = el("button", { type: "button", className: "btn small close", textContent: "Close" });
   const revised = Boolean(comment.revised);
@@ -291,6 +304,7 @@ function bubbleFor(comment) {
       el("span", { className: "muted small", textContent: ago(Date.parse(comment.created) / 1000) }),
     ]),
     el("p", { className: "text", textContent: comment.text }),
+    ...(comment.shot ? [shotButton(comment)] : []),
     ...(revised ? [revisedNote(comment)] : []),
     el("div", { className: "row end" },
       [close, editButton(comment.id), ...review, resolveButton(comment.id), ...next]),
@@ -368,6 +382,7 @@ const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bott
 function onBubbleClick(event) {
   const button = event.target.closest("button");
   if (!button) return;
+  if (button.dataset.shot) return openShot(button.dataset.shot);
   if (button.dataset.edit) return startEdit(button.dataset.edit);
   if (button.dataset.next) return openNextRevised(button.dataset.next);
   if (button.dataset.notYet) return post("/api/comments/not-yet", { id: button.dataset.notYet });
@@ -376,6 +391,7 @@ function onBubbleClick(event) {
 }
 
 export function bindComments() {
+  $("shot-view").addEventListener("click", () => $("shot-view").close()); // a click anywhere closes it
   // the button only switches drawing; showing comments is the menu's job
   $("comment").addEventListener("click", () => set({ commenting: !state.commenting, draft: null }));
   $("toggle-all").addEventListener("click", () => {

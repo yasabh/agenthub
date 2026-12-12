@@ -93,6 +93,8 @@ Use:
 - Ask Claude to save mockups in `~/sess-mockups/`, never in a project folder.
 - Comments are kept in `~/.local/share/sess-artifacts/comments.json`; say
   "revisi" and Claude works through the open ones.
+- A comment on selected text keeps that text; a drawn box keeps the element under it and,
+  while the browser helper runs, a picture of the box (`shots/<id>.png`, from its shot service on 8932).
 - Started the browser after the session? Run `/mcp` in Claude to reconnect.
 - In the browser, log in only to accounts Claude may use: never a work account.
   A web page can carry instructions meant for Claude.

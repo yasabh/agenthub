@@ -4,17 +4,23 @@
     GET  /                        the canvas page (static/)
     GET  /files/<name>.html       one artifact, sandboxed: its scripts get a blank origin;
                                   with play.js, so the viewer follows its links
+    GET  /shots/<id>.png          the picture of a drawn box's comment
     GET  /api/board               files (newest first, with title and links), layout, comments
     POST /api/layout              {"name", "x", "y"}: where a frame sits
     POST /api/comments            {"file", "size", "x", "y", "w", "h", "text"}: a comment on a box
-                                  of the page drawn at that size (desktop, tablet or phone)
+                                  of the page drawn at that size (desktop, tablet or phone);
+                                  with "quote" (the text it was made on by selecting it) or
+                                  "element" ({"selector", "html"}: what the drawn box sits on)
     POST /api/comments/resolve    {"id"}
     POST /api/comments/not-yet    {"id"}: takes back the "revised" mark Claude set
     POST /api/comments/edit       {"id", "text"}: new text, a new request: the mark goes too
 
 The artifact folder is read-only here; layout and comments live in the state folder,
 where Claude reads the open comments and marks the ones it revised
-("revised": {"note", "at"}). Exits after IDLE_MINUTES without a request.
+("revised": {"note", "at"}). A drawn box (no quote) also gets a picture: the browser
+helper's shot service draws the page and the server saves the PNG as shots/<id>.png in the
+state folder ("shot" on the comment). Browser helper off: the comment just has no shot.
+Exits after IDLE_MINUTES without a request.
 """
 from __future__ import annotations
 
@@ -28,6 +34,7 @@ import re
 import threading
 import time
 import urllib.parse
+import urllib.request
 import uuid
 from collections.abc import Callable
 from typing import Final
@@ -62,6 +69,13 @@ MAX_COMMENT_CHARS: Final = 2000
 MAX_BODY_BYTES: Final = 64 * 1024
 MAX_COORD: Final = 100_000
 SIZES: Final = ("desktop", "tablet", "phone")  # the page sizes Play draws; static/state.js
+MAX_SELECTOR_CHARS: Final = 300
+MAX_HTML_CHARS: Final = 4000  # static/play.js cuts the element's HTML to this
+# The browser helper's shot service (browser/shot.mjs); empty turns shots off.
+SHOT_URL: Final = os.environ.get("SHOT_URL", "http://browser:8932/shot")
+SHOT_TIMEOUT_S: Final = 30
+MAX_SHOT_BYTES: Final = 8 * 1024 * 1024
+SHOT_PATH_RE: Final = re.compile(r"/shots/([0-9a-f]{32})\.png")
 STATIC_FILES: Final = {
     "/canvas": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -166,9 +180,49 @@ def comment_text(body: dict) -> str:
     return text.strip()
 
 
+def optional_text(value: object, key: str, limit: int) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError(f"{key} must be 1 to {limit} characters")
+    return value.strip()
+
+
+def comment_context(body: dict) -> dict:
+    """What the box is on: the selected text, or the element under a drawn box."""
+    quote = optional_text(body.get("quote"), "quote", MAX_COMMENT_CHARS)
+    if quote is not None:
+        return {"quote": quote}
+    element = body.get("element")
+    if element is None:
+        return {}
+    if not isinstance(element, dict):
+        raise ValueError("element must be an object")
+    return {"element": {
+        "selector": optional_text(element.get("selector"), "element selector", MAX_SELECTOR_CHARS),
+        "html": optional_text(element.get("html"), "element html", MAX_HTML_CHARS)}}
+
+
+def take_shot(comment: dict) -> None:
+    """Asks the shot service for the box's picture; on any failure the comment keeps none."""
+    query = urllib.parse.urlencode({key: comment[key] for key in ("file", "size", "x", "y", "w", "h")})
+    try:
+        with urllib.request.urlopen(f"{SHOT_URL}?{query}", timeout=SHOT_TIMEOUT_S) as reply:  # noqa: S310 (fixed URL)
+            png = reply.read(MAX_SHOT_BYTES + 1)
+        if len(png) > MAX_SHOT_BYTES or not png.startswith(b"\x89PNG"):
+            raise ValueError("not a PNG of a sane size")
+        shots = STATE_DIR / "shots"
+        shots.mkdir(exist_ok=True)
+        (shots / f"{comment['id']}.png").write_bytes(png)
+        change_comment({"id": comment["id"]}, lambda c: c.update(shot=f"shots/{comment['id']}.png"))
+    except (OSError, ValueError) as error:  # urllib errors are OSErrors
+        log.info("artifacts shot skipped id=%s error=%s", comment["id"], error)
+
+
 def add_comment(body: dict) -> None:
     file = body.get("file")
     text = comment_text(body)
+    context = comment_context(body)
     if not isinstance(file, str) or not NAME_RE.fullmatch(file):
         raise ValueError("bad file name")
     size = body.get("size")
@@ -178,11 +232,14 @@ def add_comment(body: dict) -> None:
         comments = read_state("comments.json", [])
         if len(comments) >= MAX_COMMENTS:
             raise ValueError("too many comments")
-        comments.append({"id": uuid.uuid4().hex, "file": file, "size": size, "x": coord(body, "x"),
-                         "y": coord(body, "y"), "w": coord(body, "w", 1), "h": coord(body, "h", 1),
-                         "text": text,
-                         "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "resolved": False})
+        comment = {"id": uuid.uuid4().hex, "file": file, "size": size, "x": coord(body, "x"),
+                   "y": coord(body, "y"), "w": coord(body, "w", 1), "h": coord(body, "h", 1),
+                   "text": text, **context,
+                   "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "resolved": False}
+        comments.append(comment)
         write_state("comments.json", comments)
+    if SHOT_URL and "quote" not in context:  # in the background: the save does not wait for it
+        threading.Thread(target=take_shot, args=(dict(comment),), daemon=True).start()
 
 
 def change_comment(body: dict, change: Callable[[dict], None]) -> None:
@@ -227,14 +284,15 @@ POST_ROUTES: Final = {
 class Handler(http.server.BaseHTTPRequestHandler):
     last_request = time.monotonic()
 
-    def send(self, status: int, body: bytes, content_type: str, csp: str = PAGE_CSP) -> None:
+    def send(self, status: int, body: bytes, content_type: str, csp: str = PAGE_CSP,
+             cache: str = "no-cache") -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Content-Security-Policy", csp)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(body)
 
@@ -261,6 +319,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, (STATIC_DIR / file).read_bytes(), content_type)
         elif path == "/api/board":
             self.send_json(200, board())
+        elif shot := SHOT_PATH_RE.fullmatch(path):
+            try:
+                body = (STATE_DIR / "shots" / f"{shot[1]}.png").read_bytes()
+            except FileNotFoundError:
+                self.send(404, b"not found", "text/plain; charset=utf-8")
+                return
+            # one picture per comment id, never changed: the dialogs re-render often
+            self.send(200, body, "image/png", cache="private, max-age=86400, immutable")
         elif path.startswith("/files/"):
             try:
                 body = artifact_path(path.removeprefix("/files/")).read_bytes()

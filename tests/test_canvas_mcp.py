@@ -39,7 +39,7 @@ def call(tool: str, arguments: dict) -> tuple[str, bool]:
 
 comments = [
     {"id": "a1", "file": "shop.admin-home.html", "text": "tighter", "resolved": False},
-    {"id": "b2", "file": "shop-home.html", "text": "bigger logo", "resolved": False},
+    {"id": "b2", "file": "shop-home.html", "text": "bigger logo", "resolved": False, "shot": "shots/b2.png"},
     {"id": "c3", "file": "shop.admin-login.html", "text": "done", "resolved": True},
 ]
 (TMP / "state" / "comments.json").write_text(json.dumps(comments))
@@ -63,6 +63,8 @@ print("comments")
 text, err = call("canvas_comments", {})
 check("all open comments", [c["id"] for c in json.loads(text)], ["a1", "b2"])
 text, err = call("canvas_comments", {"project": "shop.admin"})
+check("shot path is the host path", json.loads(call("canvas_comments", {})[0])[1]["shot"],
+      str(TMP / "state" / "shots" / "b2.png"))
 check("one app's comments", [c["id"] for c in json.loads(text)], ["a1"])
 check("project groups like the canvas", canvas_mcp.project_of("shop-home-opt-a.html"), "shop")
 text, err = call("canvas_comments", {"project": "Shop Admin"})
