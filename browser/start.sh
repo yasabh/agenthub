@@ -16,6 +16,9 @@ websockify --web /usr/share/novnc 6080 localhost:5900 &
 chrome=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome | head -n1)
 while true; do
   "$chrome" --no-sandbox --no-first-run --no-default-browser-check \
+  # a recreated container has a new hostname, so Chromium takes the old lock for another
+  # computer's and refuses the profile; only this container ever uses it
+  rm -f /home/node/profile/Singleton{Lock,Cookie,Socket}
     --user-data-dir=/home/node/profile --window-position=0,0 --window-size=1280,800 \
     --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 about:blank || true
   sleep 1
