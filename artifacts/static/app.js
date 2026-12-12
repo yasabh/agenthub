@@ -64,9 +64,17 @@ function checkNotice() {
   setTimeout(() => toast.remove(), NOTICE_MS);
 }
 
+/** The tab says what it shows: the page in Play, else the project. */
+function renderTitle() {
+  const project = currentProject();
+  const name = state.viewing ? titleOf(state.viewing) : project && projectLabel(project);
+  document.title = name ? `${name} · Artifacts` : "Artifacts";
+}
+
 function render() {
   syncLink();
   checkNotice();
+  renderTitle();
   if (state.viewing && state.updated.includes(state.viewing)) {
     state.updated = state.updated.filter((name) => name !== state.viewing); // seen now
   }
